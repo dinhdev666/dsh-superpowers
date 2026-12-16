@@ -33,6 +33,8 @@ committed to this repository stays in English.
 |-- icon.svg          # plugin icon exported as ./icon
 |-- cordis.patch.yml  # bundle patch: inserts the dsh-superpowers row
 |-- package.json      # manifest, scripts, dsh.bundle.patch, engines.dsh
+|-- pnpm-lock.yaml    # pnpm lockfile; commit dependency changes with it
+|-- CONTRIBUTING.md   # setup, commit message, and branch conventions
 `-- refers/           # reference projects - never committed
 ```
 
@@ -46,24 +48,25 @@ committed to this repository stays in English.
 ## Build and test
 
 ```sh
-npm install          # install devDependencies (TypeScript and Node types)
-npm run build        # tsc -p tsconfig.json -> lib/
-npm run typecheck    # type check only, no emit
-npm test             # node --test "test/**/*.test.ts"
-npm run verify       # check the skill tree: frontmatter, references, names
-npm run compat       # check the plugin against the installed DSH SDK
-npm run sync         # replay the upstream sync (rewrites skills/)
-npm run check        # build + test + verify + compat
+pnpm install         # install devDependencies (TypeScript and Node types)
+pnpm run build       # tsc -p tsconfig.json -> lib/
+pnpm run typecheck   # tsc -p tsconfig.check.json: src, scripts, and test, no emit
+pnpm run test        # node --test "test/**/*.test.ts"
+pnpm run verify      # check the skill tree: frontmatter, references, names
+pnpm run invariants  # validate the generated skills/ tree against the DSH rules
+pnpm run compat      # check the plugin against the installed DSH SDK
+pnpm run sync        # replay the upstream sync (rewrites skills/)
+pnpm run check       # typecheck + build + test + verify + invariants + compat
 ```
 
-Run `npm run check` before proposing a change. Nothing here needs a network
+Run `pnpm run check` before proposing a change. Nothing here needs a network
 connection at runtime, and the plugin has no runtime dependencies.
 
 ## TypeScript first
 
 - **Edit `src/*.ts`, never `lib/*.js`.** `lib/` is compiled output, but it is
   committed and shipped, because `lib/` is the package entry point a profile
-  loads. Rebuild with `npm run build` whenever `src/` changes, and commit both.
+  loads. Rebuild with `pnpm run build` whenever `src/` changes, and commit both.
 - `tsconfig.json` enables `erasableSyntaxOnly`, so the source must stay valid
   JavaScript once type annotations are stripped. Do not introduce enums,
   namespaces, parameter properties, or any syntax that emits code.
@@ -78,14 +81,16 @@ connection at runtime, and the plugin has no runtime dependencies.
   tree from an upstream release, so a file added there directly is deleted on
   the next sync. Durable changes go in the sync script or in `port/overrides/`.
 - The upstream basis is recorded in `package.json` as `dsh.superpowersUpstream`.
-  Updating it is a deliberate act: fetch that release, re-run the sync, then run
-  `npm run verify`.
+  It is currently `v7.1.0`. Updating it is a deliberate act: fetch that release,
+  re-run the sync, then run `pnpm run verify`.
 - `refers/` is reference material and is never committed.
 
 ## Git conventions
 
-- Commit messages are in English, imperative mood, short subject line
-  (for example: `Add initial repository configuration`).
+- Commit messages follow the Conventional Commits standard in
+  [CONTRIBUTING.md](CONTRIBUTING.md), for example
+  `docs: document the contributing guide`.
+- Commit messages are in English, imperative mood, short subject line.
 - Keep commits focused on a single logical change.
 - Never commit secrets: `.env` files, keys, tokens, or credentials.
 - Never force-push shared branches.
@@ -104,7 +109,7 @@ connection at runtime, and the plugin has no runtime dependencies.
 1. Confirm every changed file is in English.
 2. Confirm `refers/` and other ignored paths are not staged.
 3. Confirm no secrets or local environment files are included.
-4. Confirm `lib/` matches `src/` (`npm run build`, then re-check the diff).
+4. Confirm `lib/` matches `src/` (`pnpm run build`, then re-check the diff).
 5. Confirm `skills/` was produced by the sync script and not hand-edited.
 6. Confirm `docs/DETAIL.md` is still a single feature-image line, `meta.detail`
    still names it, and `meta.description` in `locale/en.json` still carries the

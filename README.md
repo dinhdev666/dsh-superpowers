@@ -2,7 +2,7 @@
 
 Superpowers for the **DeepSeek Harness** (DSH): a plugin bundle that registers
 15 skills ported from [obra/superpowers](https://github.com/obra/superpowers)
-v7.0.2 - test-driven development, systematic debugging, planning, code review,
+v7.1.0 - test-driven development, systematic debugging, planning, code review,
 and collaboration patterns - as a **host-level skill provider**.
 
 Installing the bundle puts every skill into the skill catalog of each session in
@@ -40,8 +40,8 @@ profile restart.
 ### From a tarball
 
 ```sh
-npm pack                                     # produces dsh-superpowers-0.1.0.tgz
-dsh plugin --profile desktop add D:\path\to\dsh-superpowers-0.1.0.tgz
+pnpm pack                                    # produces dsh-superpowers-7.1.0.tgz
+dsh plugin --profile desktop add D:\path\to\dsh-superpowers-7.1.0.tgz
 ```
 
 ### From a Git source
@@ -170,7 +170,7 @@ plugin, so these files are part of the deliverable:
   re-run the compatibility check:
 
   ```sh
-  npm run compat
+  pnpm run compat
   # or point it at another installed DSH / node_modules directory:
   node scripts/check-dsh-compat.ts <node_modules-dir>
   ```
@@ -181,31 +181,40 @@ plugin, so these files are part of the deliverable:
 
 ## Development
 
+Requirements: Node 24 or newer (verified on Node 24.22.3 and 26.5.0) and pnpm 12,
+the version pinned in `package.json` as `packageManager`. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the setup, commit message, and branch
+conventions.
+
 ```sh
-npm install          # devDependencies: TypeScript and Node types
-npm run build        # tsc -p tsconfig.json -> lib/
-npm run typecheck    # tsc -p tsconfig.check.json: src, scripts, and test, no emit
-npm test             # node --test "test/**/*.test.ts"
-npm run verify       # check the skill tree: frontmatter, references, names
-npm run invariants   # validate the generated skills/ tree against the DSH rules
-npm run compat       # check the plugin against the installed DSH SDK
-npm run sync         # rebuild skills/ from the upstream checkout
-npm run check        # typecheck + build + test + verify + invariants + compat
+pnpm install         # devDependencies: TypeScript and Node types
+pnpm run build       # tsc -p tsconfig.json -> lib/
+pnpm run typecheck   # tsc -p tsconfig.check.json: src, scripts, and test, no emit
+pnpm run test        # node --test "test/**/*.test.ts"
+pnpm run verify      # check the skill tree: frontmatter, references, names
+pnpm run invariants  # validate the generated skills/ tree against the DSH rules
+pnpm run compat      # check the plugin against the installed DSH SDK
+pnpm run sync        # rebuild skills/ from the upstream checkout
+pnpm run check       # typecheck + build + test + verify + invariants + compat
 ```
 
+`pnpm-lock.yaml` is the lockfile; commit it with any dependency change. The
+`pnpm run <script>` form is unambiguous, and `pnpm <script>` works as well for a
+name that is not a pnpm built-in.
+
 `lib/` is compiled output, but it is committed and shipped: it is the entry
-point a profile loads. Edit `src/*.ts`, run `npm run build`, and commit both.
+point a profile loads. Edit `src/*.ts`, run `pnpm run build`, and commit both.
 `scripts/` holds the sync, verification, and compatibility tools. They are
 TypeScript run directly by Node, so they must use erasable syntax only -- as
-`tsconfig.json` requires of `src/` as well. Node 23.6 or newer is required to run
-any of them, because type stripping is what makes them executable without a
+`tsconfig.json` requires of `src/` as well. Node 24 or newer is required to run
+them, because type stripping is what makes them executable without a
 build step; the shipped `lib/` output runs on older Node.
 
 ## Upstream sync
 
 The upstream basis is recorded in `package.json` as
-`dsh.superpowersUpstream` (`v7.0.2`). Nothing fetches upstream at install time
-or at runtime.
+`dsh.superpowersUpstream` (`v7.1.0`). Nothing fetches upstream at install time
+or at runtime. The generated tree holds 15 skills in 75 files.
 
 `skills/` is **generated output** - do not hand-edit it. The sync script
 `scripts/sync-from-upstream.ts` rebuilds the tree from an upstream checkout and
@@ -216,7 +225,7 @@ node scripts/sync-from-upstream.ts [upstream-dir] [--out <dir>]
 node scripts/sync-from-upstream.ts --check [--out <dir>]
 ```
 
-- `upstream-dir` defaults to `refers/superpowers`, so a bare `npm run sync`
+- `upstream-dir` defaults to `refers/superpowers`, so a bare `pnpm run sync`
   rebuilds `skills/` from that checkout.
 - `--out <dir>` reads or writes a different skill tree instead of `skills/`,
   which is how a sync is inspected without touching the shipped tree.
@@ -237,9 +246,9 @@ To take a newer upstream release:
 
 1. Fetch the release you want from
    `https://github.com/obra/superpowers` into a directory.
-2. Sync it: `node scripts/sync-from-upstream.ts <directory>` (or `npm run sync`
+2. Sync it: `node scripts/sync-from-upstream.ts <directory>` (or `pnpm run sync`
    to use the default `refers/superpowers` checkout). This rewrites `skills/`.
-3. Run `npm run verify`, then `npm test`.
+3. Run `pnpm run verify`, then `pnpm run test`.
 4. Update `dsh.superpowersUpstream` in `package.json` to the release you synced.
    The sync warns when the recorded version and the checkout disagree.
 
