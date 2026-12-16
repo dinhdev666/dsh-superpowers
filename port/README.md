@@ -28,8 +28,11 @@ port/
 - The only DSH-only override is
   `port/overrides/using-superpowers/references/dsh-tools.md`, which maps
   upstream's tool names to DSH's (`pwsh`, `subagent`, `subagent_fork`,
-  `workflow`, `goal`, and so on). It is the editable source of that mapping:
-  change it here, then re-run the sync.
+  `workflow`, `goal`, and so on), records how this bundle delivers the upstream
+  session bootstrap (the `superpowers:bootstrap` system-prompt section), and
+  warns that a `bash` on `PATH` on Windows may be the WSL stub rather than Git
+  Bash. It is the editable source of that mapping: change it here, then re-run
+  the sync.
 
 ## Generated output
 
@@ -58,9 +61,14 @@ helper invoked through the interpreter it needs).
 | --- | --- |
 | Skill directories | 15 |
 | Files | 75 |
-| Total bytes | 458,086 |
+| Total bytes | 460,961 |
 | Synced upstream | v7.1.0 |
-| Adaptations | 16 of 16 (10 rewritten from upstream text, 6 upstream had already adopted) |
+| Adaptations | 17 of 17 (11 rewritten from upstream text, 6 upstream had already adopted) |
+
+The adaptations cover the upstream text that names another harness, another
+harness's home directory or skills directory, or a bare helper path, plus two
+platform notes: the visual companion's launch recipe, and the `CLAUDE.md`
+testing reference, which on DSH addresses `AGENTS.md`.
 
 The largest `SKILL.md` is `executing-plans` at 19,957 bytes, below
 the 20,000-byte ceiling upstream's own skill-size check enforces.

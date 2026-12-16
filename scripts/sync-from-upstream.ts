@@ -151,11 +151,30 @@ const TRANSFORMS: Transform[] = [
       '',
       '## Platform notes (DeepSeek Harness port)',
       '',
-      'The companion server is `scripts/server.cjs` (plain Node.js, runs anywhere',
-      'Node runs, including Windows). The `start-server.sh` / `stop-server.sh`',
-      'helpers are bash-only: on Windows, start the server directly with',
-      '`node scripts/server.cjs --project-dir <path> --open` and stop it by killing',
-      'the process. All other guidance below is platform-neutral.',
+      'The companion server is `scripts/server.cjs` - plain Node.js, so it runs',
+      'anywhere Node runs, including Windows. The `start-server.sh` /',
+      '`stop-server.sh` helpers are bash-only, and on Windows `bash` may resolve to',
+      'the WSL stub rather than Git Bash; prefer the Node server there.',
+      '',
+      '- Start it through your shell tool (`pwsh` on Windows, `bash` on POSIX) with',
+      '  `run_in_background: true`, so it survives across conversation turns:',
+      '',
+      '  ```sh',
+      '  node scripts/server.cjs --project-dir <path> --open',
+      '  ```',
+      '',
+      '  If your environment reaps background processes, run it in the foreground',
+      '  (`--foreground`) and let the shell tool\'s background mechanism own it.',
+      '- Read the URL from `$STATE_DIR/server-info`, or from the JSON the server',
+      '  prints on startup.',
+      '- Stop it with `job_kill` on the background job, or by killing the process.',
+      '- Restart it with the same `--project-dir`: it reuses the port, so an open',
+      '  tab reconnects on its own.',
+      '',
+      'The per-platform section below documents Claude Code, Codex, Gemini CLI,',
+      'Copilot CLI, and Cursor launch recipes. On DSH use the commands above; where',
+      'a recipe sets `run_in_background: true` (or an equivalent) on its "Bash" or',
+      '"Shell" tool call, that means the `pwsh` tool here, or `bash` on POSIX.',
       ''
     ].join('\n')
   },
@@ -249,6 +268,32 @@ const TRANSFORMS: Transform[] = [
     find: '~/.claude/skills/',
     replace: DSH_HOME + '/skills/',
     sweep: true
+  },
+  {
+    // This reference's title and baseline address CLAUDE.md, the file a harness
+    // auto-loads as durable instructions. DSH has no such file: it reads
+    // `AGENTS.md` (see dsh-tools.md). The scenarios themselves stay upstream
+    // text; only the framing gets the DSH convention.
+    name: 'writing-skills: CLAUDE.md testing reference names the DSH convention',
+    file: 'writing-skills/references/CLAUDE_MD_TESTING.md',
+    find: [
+      '# Testing CLAUDE.md Skills Documentation',
+      '',
+      'Testing different documentation variants to find what actually makes agents discover and use skills under pressure.'
+    ].join('\n'),
+    replace: [
+      '# Testing CLAUDE.md Skills Documentation',
+      '',
+      'Testing different documentation variants to find what actually makes agents discover and use skills under pressure.',
+      '',
+      '> **DeepSeek Harness note.** DSH does not auto-load `CLAUDE.md`; durable',
+      '> project instructions live in `AGENTS.md` (`~/.dsh/AGENTS.md` at user',
+      '> level). Read every "CLAUDE.md" reference below as `AGENTS.md`. The',
+      '> scenario paths already point at `$DSH_HOME/skills/`, the DSH user skill',
+      '> root. The scenarios themselves are unchanged: they test whether',
+      '> documentation makes an agent discover a skill under pressure, not which',
+      '> path ships it.'
+    ].join('\n')
   },
   {
     name: 'diagnosing-superpowers: case workspace lives under the DSH home',
