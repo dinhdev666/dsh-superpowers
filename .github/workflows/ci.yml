@@ -1,0 +1,63 @@
+# Continuous integration for the DSH Superpowers bundle.
+#
+# Two independent jobs:
+#   * "Commit messages" checks every commit a push or pull request adds against
+#     the Conventional Commits rules in CONTRIBUTING.md.
+#   * "Project check" runs the same `pnpm run check` a reviewer runs locally.
+#     A runner has no DSH installation, so `scripts/check-dsh-compat.ts` reports
+#     the plugin as unchecked (`SKIPPED`) and exits 0 rather than failing.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# Read-only: neither job writes to the repository.
+permissions:
+  contents: read
+
+# A superseded run on the same ref adds nothing, so cancel it.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  commit-messages:
+    name: Commit messages
+    runs-on: ubuntu-latest
+    steps:
+      # The checker walks a commit range, so the clone must carry the ancestry.
+      - name: Check out the repository with its history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check the commit messages
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: node scripts/check-commit-messages.ts --ci
+
+  check:
+    name: Project check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+      # Before setup-node, so its pnpm cache can resolve the store.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install the development dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run the project check
+        run: pnpm run check
