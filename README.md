@@ -148,15 +148,25 @@ outright regardless of rank.
 Plugin Manager reads the bundle's display metadata without activating the
 plugin, so these files are part of the deliverable:
 
-- `locale/en.json` holds `meta.title`, `meta.description` (the capability, where
-  it appears, and the limitations the detail page shows), and `meta.detail`.
-  English is the only locale this package ships.
-- `docs/DETAIL.md` is the detail document that `meta.detail` names. It is
-  exactly one feature-image line, and the image is `docs/preview.svg`: an
+- `locale/<language>.json` holds `meta.title`, `meta.description` (the
+  capability, where it appears, and the limitations the detail page shows), and
+  `meta.detail`. The bundle ships one locale per display language DSH offers -
+  `de`, `en`, `es`, `fr`, `ja`, `pt`, `ru`, `zh` - plus `vi` for Vietnamese.
+  The harness resolves a locale through the chain of prefixes of the display
+  language and then English, so `zh-CN` reads `locale/zh.json` and `pt-BR` reads
+  `locale/pt.json`. `vi` is beyond the languages DSH 0.3.0-rc.2 offers in its
+  UI, so it applies only when the display language resolves to `vi`.
+- `docs/DETAIL.<language>.md` is the detail document its locale's `meta.detail`
+  names (`docs/DETAIL.md` for English). Each is exactly one feature-image line
+  with localized alternative text, and the image is `docs/preview.svg`: an
   original, text-free illustration of the feature - skills listed in an agent
-  skill catalog, with one loaded through the skill tool.
+  skill catalog, with one loaded through the skill tool - shared by every
+  localized document.
 - `icon.svg` is exported as `./icon` and drawn by Plugin Manager at row and card
   sizes.
+
+`pnpm run compat` reads every locale back through the installed harness's own
+detail reader, so a locale that resolves to the wrong document fails the check.
 
 ## Compatibility
 

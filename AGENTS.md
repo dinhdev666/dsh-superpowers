@@ -13,9 +13,11 @@ Instructions for AI agents and contributors working in this repository.
 - Configuration files and their comments (including `.gitignore`)
 - Agent responses, plans, and notes recorded in the repository
 
-Do not add non-English text (for example Vietnamese) to any tracked file.
-Conversation with the user may happen in another language, but everything
-committed to this repository stays in English.
+Do not add non-English text to any tracked file, with one deliberate exception:
+`locale/*.json` and the localized `docs/DETAIL.<language>.md` documents are
+user-facing copy and must be written in the language they declare. Conversation
+with the user may happen in another language, but every other committed artifact
+stays in English.
 
 ## Repository layout
 
@@ -28,8 +30,8 @@ committed to this repository stays in English.
 |   `-- overrides/    # files copied over the synced tree (for example dsh-tools.md)
 |-- scripts/          # sync, verification, and compatibility tooling
 |-- test/             # test suite (node --test "test/**/*.test.ts")
-|-- docs/             # detail document (one feature image) and its preview SVG
-|-- locale/           # exported UI copy (meta.title, meta.description, meta.detail)
+|-- docs/             # localized detail documents (one feature image each) + preview.svg
+|-- locale/           # one file per display language; meta.title, meta.description, meta.detail
 |-- icon.svg          # plugin icon exported as ./icon
 |-- cordis.patch.yml  # bundle patch: inserts the dsh-superpowers row
 |-- package.json      # manifest, scripts, dsh.bundle.patch, engines.dsh
@@ -111,6 +113,8 @@ connection at runtime, and the plugin has no runtime dependencies.
 3. Confirm no secrets or local environment files are included.
 4. Confirm `lib/` matches `src/` (`pnpm run build`, then re-check the diff).
 5. Confirm `skills/` was produced by the sync script and not hand-edited.
-6. Confirm `docs/DETAIL.md` is still a single feature-image line, `meta.detail`
-   still names it, and `meta.description` in `locale/en.json` still carries the
-   capability, the entry point, and the limitations.
+6. Confirm every `docs/DETAIL*.md` is still a single feature-image line, each
+   locale's `meta.detail` names its own document, and every `meta.description`
+   still carries the capability, the entry point, and the limitations
+   (`pnpm run test` checks all of this, and `pnpm run compat` resolves each
+   locale through the installed harness reader).
