@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH Superpowers",
+    "description": "Registra 15 skills de obra/superpowers para desarrollo guiado por pruebas, depuración, planificación y colaboración en el catálogo de skills de cada sesión, donde se cargan con la herramienta skill y using-superpowers es el punto de entrada. La instalación requiere reiniciar el perfil, los skills incluidos son de solo lectura y tienen menos prioridad que tus propios skills de proyecto y de usuario, así que un skill con el mismo nombre que escribas tú sigue ganando.",
+    "detail": "docs/DETAIL.es.md"
+  }
+}

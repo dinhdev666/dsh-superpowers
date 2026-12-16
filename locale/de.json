@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH Superpowers",
+    "description": "Registriert 15 obra/superpowers-Skills für testgetriebene Entwicklung, Debugging, Planung und Zusammenarbeit im Skill-Katalog jeder Session; geladen werden sie über das skill-Werkzeug, Einstieg ist using-superpowers. Die Installation erfordert einen Neustart des Profils, die mitgelieferten Skills sind schreibgeschützt, und sie stehen unter deinen eigenen Projekt- und Benutzer-Skills, sodass ein gleichnamiger eigener Skill weiterhin gewinnt.",
+    "detail": "docs/DETAIL.de.md"
+  }
+}
