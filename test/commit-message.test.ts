@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { resolveRange, validateMessage } from '../scripts/check-commit-messages.ts'
+import { rangeEndpoints, resolveRange, validateMessage } from '../scripts/check-commit-messages.ts'
 
 /** The subjects CONTRIBUTING.md lists as correct. */
 const CORRECT_SUBJECTS = [
@@ -135,6 +135,12 @@ describe('validateMessage', () => {
 })
 
 describe('resolveRange', () => {
+  it('splits a range into its endpoints and a bare revision into a tip', () => {
+    assert.deepEqual(rangeEndpoints('base1..head1'), { base: 'base1', tip: 'head1' })
+    assert.deepEqual(rangeEndpoints('base1...head1'), { base: 'base1', tip: 'head1' })
+    assert.deepEqual(rangeEndpoints('HEAD'), { tip: 'HEAD' })
+  })
+
   it('uses the base and head of a pull request', () => {
     assert.equal(
       resolveRange({ eventName: 'pull_request', baseSha: 'base1', headSha: 'head1' }),

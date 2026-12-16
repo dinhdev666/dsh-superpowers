@@ -113,6 +113,29 @@ export function resolveRange(event: CommitEvent): string {
   return head
 }
 
+/** The two ends of a Git range, or the tip alone when the argument is one revision. */
+export interface RangeEndpoints {
+  /** Absent when the argument names a single revision. */
+  readonly base?: string
+  /** The revision or range end actually checked. */
+  readonly tip: string
+}
+
+/**
+ * Split a Git range into its endpoints. Both the two-dot and the three-dot form
+ * are accepted, because `--ci` builds two-dot ranges while a caller may pass
+ * either to the command line.
+ * @param range - a Git range or a single revision.
+ * @returns the base (when there is one) and the tip.
+ */
+export function rangeEndpoints(range: string): RangeEndpoints {
+  const threeDot = range.indexOf('...')
+  if (threeDot >= 0) return { base: range.slice(0, threeDot), tip: range.slice(threeDot + 3) }
+  const twoDot = range.indexOf('..')
+  if (twoDot >= 0) return { base: range.slice(0, twoDot), tip: range.slice(twoDot + 2) }
+  return { tip: range }
+}
+
 /** The body lines of a message, or an empty list when there is no body. */
 function bodyLines(lines: string[]): string[] {
   const blank = lines.findIndex((line) => line.trim() === '')
@@ -272,10 +295,22 @@ function selectionFromArguments(args: string[]): Selection | null {
 }
 
 function main(): void {
-  const selection = selectionFromArguments(process.argv.slice(2))
+  let selection = selectionFromArguments(process.argv.slice(2))
   if (selection === null) {
     console.error('usage: node scripts/check-commit-messages.ts [<range> | --all | --ci]')
     process.exit(2)
+  }
+
+  // A force-push, or a clone that fetched only the pushed tip, can leave the
+  // base of the range out of this repository. `git log` then rejects the whole
+  // range, which would fail the job over a commit that is fine; check the tip
+  // alone instead and say so.
+  const { base, tip } = rangeEndpoints(selection.range)
+  // `rev-parse --verify` accepts a well-formed object name it cannot read, so
+  // ask for the commit object itself.
+  if (base !== undefined && runGit(['cat-file', '-e', `${base}^{commit}`]).status !== 0) {
+    console.warn(`check-commit-messages: ${base} is not in this clone, so only ${tip} is checked`)
+    selection = { range: tip, single: !tip.includes('..') }
   }
 
   const logArgs = ['log', `--format=${LOG_FORMAT}`]
