@@ -1,7 +1,7 @@
 {
   "name": "dsh-superpowers",
   "version": "7.1.0",
-  "description": "DeepSeek Harness bundle that ships the obra/superpowers skill set as a host-level catalog, opens every session with the using-superpowers bootstrap, and hosts this project's own DSH skills",
+  "description": "DeepSeek Harness bundle that ships the obra/superpowers skill set as a host-level catalog, opens every session with the using-superpowers bootstrap, and hosts this project's own DSH skills.",
   "private": false,
   "type": "module",
   "main": "lib/index.js",
