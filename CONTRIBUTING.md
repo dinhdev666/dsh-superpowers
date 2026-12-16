@@ -1,15 +1,15 @@
 # Contributing to DSH Superpowers
 
-Thanks for taking the time to contribute. This document covers setting up the
-repository, the rules a change must not break, and the commit and branch
-conventions this project uses.
+Thanks for taking the time to contribute. This guide covers the setup, the rules
+a change must not break, and the commit, branch, and pull request conventions
+this project uses.
 
-## Getting set up
+## Setting up
 
-Requirements:
-
-- Node 24 or newer. The toolchain was verified on Node 24.22.3 and 26.5.0.
-- pnpm 12, the version pinned in `package.json` as `packageManager`.
+| Requirement | Version |
+| --- | --- |
+| Node | 24 or newer (the toolchain is verified on 24.22.3 and 26.5.0) |
+| pnpm | 12, the version pinned in `package.json` as `packageManager` |
 
 ```sh
 pnpm install         # install devDependencies (TypeScript and Node types)
@@ -23,9 +23,9 @@ pnpm run sync        # rebuild skills/ from the upstream checkout (writes files)
 pnpm run check       # typecheck + build + test + verify + invariants + compat
 ```
 
-`pnpm run <script>` is the unambiguous form. `pnpm <script>` also works for a
-script whose name is not a pnpm built-in, so `pnpm test` is fine, but `pnpm pack`
-is pnpm's own command rather than a script.
+Use the `pnpm run <script>` form. `pnpm <script>` also works for a script whose
+name is not a pnpm built-in, so `pnpm test` is fine, but `pnpm pack` is pnpm's
+own command rather than a script.
 
 `lib/` is compiled output, but it is committed and shipped: it is the entry point
 a profile loads. A change to `src/` is therefore incomplete until you run
@@ -38,28 +38,15 @@ change that caused them.
 
 These are not style preferences; the checks in `pnpm run check` depend on them.
 
-- **English only.** Source, comments, documentation, commit messages, branch
-  names, and pull request text are written in English. Two exceptions are
-  user-facing or legal copy: `locale/*.json` and `docs/DETAIL.<language>.md`
-  hold the localized text they declare, and the copyright holder's legal name
-  appears in `LICENSE`, `README.md`, and `package.json`.
-- **`skills/` is generated.** Never hand-edit the tree. A durable change goes in
-  `scripts/sync-from-upstream.ts` (the rewrites) or in `port/overrides/` (files
-  copied over the synced tree). The next sync deletes anything else you add.
-- **This package is its own project.** Upstream supplies the shared skill text,
-  not the project's scope. First-party work is expected and welcome: a skill of
-  this package ships from `port/overrides/<kebab-name>/` under a name upstream
-  does not use, and provider, prompt, config, tooling, locale, and documentation
-  changes are added where they belong. Only the upstream-derived part of the tree
-  is regenerated.
-- **`refers/` is never committed.** It holds third-party reference material and
-  is listed in `.gitignore`.
-- **`lib/` must match `src/`.** Run `pnpm run build` after touching `src/`, and
-  commit both. `pnpm run typecheck` covers `src/`, `scripts/`, and `test/`.
-- **No runtime dependencies.** The plugin uses Node built-ins only, so a change
-  in the harness dependency tree cannot break it.
-- **Do not commit `node_modules/`** or any other generated directory. It is
-  ignored; keep it that way.
+| Rule | Detail |
+| --- | --- |
+| English only | Source, comments, documentation, commit messages, branch names, and pull request text are written in English. `locale/*.json` and `docs/DETAIL.<language>.md` hold the localized copy they declare, and the copyright holder's legal name appears in `LICENSE`, `README.md`, and `package.json`. Nothing else may carry non-English text. |
+| `skills/` is generated | Never hand-edit the tree. A durable change goes in `scripts/sync-from-upstream.ts` (the rewrites) or in `port/overrides/` (files copied over the synced tree). The next sync deletes anything else you add. |
+| This package is its own project | Upstream supplies the shared skill text, not the project's scope. First-party work is expected and welcome: a skill of this package ships from `port/overrides/<kebab-name>/` under a name upstream does not use, and provider, prompt, config, tooling, locale, and documentation changes are added where they belong. Only the upstream-derived part of the tree is regenerated. |
+| `refers/` is never committed | It holds third-party reference material and is listed in `.gitignore`. |
+| `lib/` must match `src/` | Run `pnpm run build` after touching `src/`, and commit both. `pnpm run typecheck` covers `src/`, `scripts/`, and `test/`. |
+| No runtime dependencies | The plugin uses Node built-ins only, so a change in the harness dependency tree cannot break it. |
+| No generated directories | `node_modules/` and similar directories are ignored; keep it that way. |
 
 ## Commit messages
 
@@ -179,9 +166,13 @@ Keep one logical change per branch and per pull request.
   treat that job as covering everything except the SDK contract, which only a
   machine with DSH installed can verify.
 
-Both jobs must pass before a change is merged, and `main` requires them.
+## Pull requests
 
-## Before opening a pull request
+`main` is protected. A direct push is rejected with `GH006`, so every change
+lands through a pull request, and both checks above must be green (and the branch
+up to date enough for them to run) before it can merge.
+
+Before you open one:
 
 1. Run `pnpm run check`. It type checks `src/`, `scripts/`, and `test/`, rebuilds
    `lib/`, runs the test suite, verifies the skill tree, validates the tree

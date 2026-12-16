@@ -4,21 +4,27 @@ Instructions for AI agents and contributors working in this repository.
 
 ## Language policy
 
-**All project artifacts must be written in English.** This applies to:
+**All project artifacts must be written in English.** This covers:
 
-- Source code, identifiers, and inline comments
-- Documentation, READMEs, and this file
-- Commit messages, branch names, and pull request titles/descriptions
-- Issue and task descriptions, code review comments
-- Configuration files and their comments (including `.gitignore`)
-- Agent responses, plans, and notes recorded in the repository
+| Artifact | Examples |
+| --- | --- |
+| Code | source code, identifiers, inline comments |
+| Documents | documentation, READMEs, this file |
+| History | commit messages, branch names, pull request titles and descriptions |
+| Collaboration | issue and task descriptions, code review comments |
+| Configuration | config files and their comments, including `.gitignore` |
+| Agent output | agent responses, plans, and notes recorded in the repository |
 
-Do not add non-English text to any tracked file, with two deliberate exceptions:
-`locale/*.json` and the localized `docs/DETAIL.<language>.md` documents are
-user-facing copy and must be written in the language they declare, and the
-copyright holder's legal name appears in `LICENSE`, `README.md`, and
-`package.json`. Conversation with the user may happen in another language, but
-every other committed artifact stays in English.
+Two deliberate exceptions exist, and no other tracked file may carry
+non-English text:
+
+- `locale/*.json` and `docs/DETAIL.<language>.md` are user-facing copy and must
+  be written in the language they declare.
+- The copyright holder's legal name appears in `LICENSE`, `README.md`, and
+  `package.json`.
+
+Conversation with the user may happen in another language, but every other
+committed artifact stays in English.
 
 ## Repository layout
 
@@ -42,26 +48,26 @@ every other committed artifact stays in English.
 `-- refers/           # reference projects - never committed
 ```
 
-- `refers/` holds third-party or sample projects used as reference material.
-  It is listed in `.gitignore` and must not be committed, vendored, or copied
-  into the main source tree.
+- `refers/` holds third-party or sample projects used as reference material. It
+  is listed in `.gitignore` and must not be committed, vendored, or copied into
+  the main source tree.
 - `package.json` declares `files`, so anything shipped to a profile must be
   listed there: `lib`, `skills`, `port`, `scripts`, `locale`, `docs`,
   `icon.svg`, `cordis.patch.yml`, `README.md`, `LICENSE`.
 
 ## Build and test
 
-```sh
-pnpm install         # install devDependencies (TypeScript and Node types)
-pnpm run build       # tsc -p tsconfig.json -> lib/
-pnpm run typecheck   # tsc -p tsconfig.check.json: src, scripts, and test, no emit
-pnpm run test        # node --test "test/**/*.test.ts"
-pnpm run verify      # skill tree: frontmatter, references, names, size ceiling
-pnpm run invariants  # validate the generated skills/ tree against the DSH rules
-pnpm run compat      # check the plugin against the installed DSH SDK
-pnpm run sync        # replay the upstream sync (rewrites skills/)
-pnpm run check       # typecheck + build + test + verify + invariants + compat
-```
+| Command | Does |
+| --- | --- |
+| `pnpm install` | install devDependencies (TypeScript and Node types) |
+| `pnpm run build` | `tsc -p tsconfig.json` -> `lib/` |
+| `pnpm run typecheck` | `tsc -p tsconfig.check.json`: `src`, `scripts`, and `test`, no emit |
+| `pnpm run test` | `node --test "test/**/*.test.ts"` |
+| `pnpm run verify` | skill tree: frontmatter, references, names, size ceiling |
+| `pnpm run invariants` | validate the generated `skills/` tree against the DSH rules |
+| `pnpm run compat` | check the plugin against the installed DSH SDK |
+| `pnpm run sync` | replay the upstream sync (rewrites `skills/`) |
+| `pnpm run check` | typecheck + build + test + verify + invariants + compat |
 
 Run `pnpm run check` before proposing a change. Nothing here needs a network
 connection at runtime, and the plugin has no runtime dependencies.
@@ -84,16 +90,17 @@ connection at runtime, and the plugin has no runtime dependencies.
 - `skills/` is generated. `scripts/sync-from-upstream.ts` rewrites the whole
   tree from an upstream release, so a file added there directly is deleted on
   the next sync. Durable changes go in the sync script or in `port/overrides/`.
-- This package is its own project. Upstream is one input - the shared skill text -
-  so first-party work is expected: a skill of this package lives in
+- This package is its own project. Upstream is one input - the shared skill
+  text - so first-party work is expected. A skill of this package lives in
   `port/overrides/<kebab-name>/` under a name upstream does not ship (the sync
-  replays it into `skills/` and `--check` accepts it), a DSH rewrite of upstream
-  text is a `TRANSFORMS` entry in the sync script, and provider, config, tooling,
-  locale, and documentation changes are added where they belong. Only the
-  upstream-derived part of the tree is overwritten by a sync.
-- The synced release is recorded in `package.json` as `dsh.superpowersUpstream`.
-  It is currently `v7.1.0`. Updating it is a deliberate act: fetch that release,
-  re-run the sync, then run `pnpm run verify`.
+  replays it into `skills/`, and `--check` accepts it). A DSH rewrite of
+  upstream text is a `TRANSFORMS` entry in the sync script. Provider, config,
+  tooling, locale, and documentation changes are added where they belong. Only
+  the upstream-derived part of the tree is overwritten by a sync.
+- The synced release is recorded in `package.json` as
+  `dsh.superpowersUpstream`. It is currently `v7.1.0`. Updating it is a
+  deliberate act: fetch that release, re-run the sync, then run
+  `pnpm run verify`.
 - `refers/` is reference material and is never committed.
 
 ## Git conventions
@@ -104,6 +111,10 @@ connection at runtime, and the plugin has no runtime dependencies.
 - Commit messages are in English, imperative mood, short subject line.
 - Keep commits focused on a single logical change.
 - Never commit secrets: `.env` files, keys, tokens, or credentials.
+- `main` is protected. Direct pushes to it are rejected with `GH006`, so every
+  change lands through a pull request whose two required checks are green:
+  "Commit messages" and "Project check". Both are described in
+  [CONTRIBUTING.md](CONTRIBUTING.md).
 - Never force-push shared branches.
 
 ## Code conventions
@@ -112,7 +123,7 @@ connection at runtime, and the plugin has no runtime dependencies.
 - Comments explain why, not what.
 - Keep files ASCII-friendly unless non-ASCII characters are genuinely required
   by the content (for example, user-facing translations).
-- Shared skill text keeps upstream wording; DSH rewrites belong in the sync
+- Shared skill text keeps upstream wording. DSH rewrites belong in the sync
   script, and a first-party skill in `port/overrides/<kebab-name>/` - never in a
   hand-edited `skills/` file, which the next sync deletes.
 
