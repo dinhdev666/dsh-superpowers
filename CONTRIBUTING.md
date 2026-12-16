@@ -1,0 +1,165 @@
+# Contributing to DSH Superpowers
+
+Thanks for taking the time to contribute. This document covers setting up the
+repository, the rules a change must not break, and the commit and branch
+conventions this project uses.
+
+## Getting set up
+
+Requirements:
+
+- Node 24 or newer. The toolchain was verified on Node 24.22.3 and 26.5.0.
+- pnpm 12, the version pinned in `package.json` as `packageManager`.
+
+```sh
+pnpm install         # install devDependencies (TypeScript and Node types)
+pnpm run build       # tsc -p tsconfig.json -> lib/
+pnpm run typecheck   # tsc -p tsconfig.check.json: src, scripts, and test, no emit
+pnpm run test        # node --test "test/**/*.test.ts"
+pnpm run verify      # skill tree: frontmatter, names, and shipping references
+pnpm run invariants  # validate the generated skills/ tree against the DSH rules
+pnpm run compat      # check the plugin against the installed DSH SDK
+pnpm run sync        # rebuild skills/ from the upstream checkout (writes files)
+pnpm run check       # typecheck + build + test + verify + invariants + compat
+```
+
+`pnpm run <script>` is the unambiguous form. `pnpm <script>` also works for a
+script whose name is not a pnpm built-in, so `pnpm test` is fine, but `pnpm pack`
+is pnpm's own command rather than a script.
+
+`lib/` is compiled output, but it is committed and shipped: it is the entry point
+a profile loads. A change to `src/` is therefore incomplete until you run
+`pnpm run build` and commit the rebuilt `lib/` alongside it.
+
+`pnpm-lock.yaml` is the lockfile. Commit its changes together with the dependency
+change that caused them.
+
+## Repository rules
+
+These are not style preferences; the checks in `pnpm run check` depend on them.
+
+- **English only.** Source, comments, documentation, commit messages, branch
+  names, and pull request text are written in English. The only exception is the
+  copyright holder's legal name in `LICENSE` and `README.md`.
+- **`skills/` is generated.** Never hand-edit the tree. A durable change goes in
+  `scripts/sync-from-upstream.ts` (the rewrites) or in `port/overrides/` (files
+  copied over the synced tree). The next sync deletes anything else you add.
+- **`refers/` is never committed.** It holds third-party reference material and
+  is listed in `.gitignore`.
+- **`lib/` must match `src/`.** Run `pnpm run build` after touching `src/`, and
+  commit both. `pnpm run typecheck` covers `src/`, `scripts/`, and `test/`.
+- **No runtime dependencies.** The plugin uses Node built-ins only, so a change
+  in the harness dependency tree cannot break it.
+- **Do not commit `node_modules/`** or any other generated directory. It is
+  ignored; keep it that way.
+
+## Commit messages
+
+This project follows [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
+
+```
+<type>[(scope)][!]: <description>
+
+[optional body]
+
+[optional footer(s)]
+```
+
+- The subject line is in English, imperative mood, lower case, with no trailing
+  period, and at most 72 characters.
+- Leave one blank line between the subject and the body.
+- The subject line is what reviewers and `git log --oneline` see, so it must
+  stand alone: a reader who sees only that line should know what changed.
+- The body explains what changed and why, wrapped at 72 columns, in English. It
+  may be omitted for a trivial change.
+
+### Types
+
+| Type | Use it when the change |
+| --- | --- |
+| `feat` | adds a user-visible capability, such as a new skill or a new row config |
+| `fix` | corrects a bug in the plugin, the scripts, or the generated tree |
+| `docs` | changes documentation only (`README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `docs/`) |
+| `style` | changes formatting only, with no effect on behaviour |
+| `refactor` | restructures code without changing behaviour |
+| `perf` | improves performance |
+| `test` | adds or changes tests only |
+| `build` | changes build tooling, dependencies, or the lockfile |
+| `ci` | changes continuous integration or release automation |
+| `chore` | does something else with no source or test change |
+| `revert` | reverts an earlier commit |
+
+### Scope
+
+The scope is optional and names the touched area. Common values here are
+`skills`, `provider`, `scripts`, `docs`, and `release`; a change that spans the
+repository can omit the scope.
+
+### Breaking changes
+
+Mark a breaking change twice: with `!` after the type or scope, and with a
+`BREAKING CHANGE:` footer that explains the impact.
+
+```
+feat(skills)!: address packaged skills by bare name
+
+Drop the temporary namespaced alias so every skill is addressed by its bare
+kebab-case name, matching how the harness resolves skills.
+
+BREAKING CHANGE: a preset that referenced a namespaced skill name must be
+updated to the bare name.
+```
+
+### Footers
+
+Reference issues and co-authors in footers after the body:
+
+```
+Refs: #12
+Co-authored-by: Nguyen Van A <a@example.com>
+```
+
+### Examples
+
+Correct subjects:
+
+- `feat(skills): sync the tree to superpowers v7.1.0`
+- `fix(provider): keep a loaded skill body when the file is re-read`
+- `docs: document the pnpm workflow`
+- `refactor(scripts): share the frontmatter parser with the provider`
+- `build: switch the lockfile to pnpm`
+- `test(provider): cover an aborted discovery signal`
+- `chore(release): 7.1.0`
+
+Incorrect subjects, and why:
+
+- `updated stuff` - there is no type, the description is vague, and it is not
+  imperative, so the log line says nothing about what changed.
+- `Fix: thing.` - `Fix` is not a valid type (types are lower case), `thing` does
+  not identify the change, and the subject ends with a period.
+- `feat: Added new skill.` - past tense, a capitalised description, and a
+  trailing period all violate the format.
+
+## Branch naming
+
+Use a short kebab-case name, optionally prefixed with the commit type:
+
+```
+feat/skill-invariants
+fix/compat-asar-reexec
+docs/pnpm-migration
+```
+
+Keep one logical change per branch and per pull request.
+
+## Before opening a pull request
+
+1. Run `pnpm run check`. It type checks `src/`, `scripts/`, and `test/`, rebuilds
+   `lib/`, runs the test suite, verifies the skill tree, validates the tree
+   invariants, and checks the plugin against the installed DSH SDK.
+2. Commit the rebuilt `lib/` if `src/` changed, so the branch is complete.
+3. In the pull request description, report anything `pnpm run check` could not
+   verify on your machine. `pnpm run compat` prints `SKIPPED` and exits 0 when no
+   DSH installation is present, which means unchecked rather than verified.
+4. Confirm no `refers/` content, no `node_modules/`, and no secrets - `.env`
+   files, keys, tokens, or credentials - are included in the diff.
