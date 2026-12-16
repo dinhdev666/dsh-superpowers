@@ -27,6 +27,9 @@
  *      read every skill back through it (`list()` and `get()`).
  *   4. Rank: `PACKAGED_SKILL_RANK` in `lib/index.js` must stay below
  *      `BUNDLED_SKILL_RANK`, since that pair decides duplicate-name resolution.
+ *   5. Display languages: the installed detail reader must resolve each locale
+ *      this bundle ships, including the region-tagged chains `zh-CN` and
+ *      `pt-BR`, to that locale's document rather than the English fallback.
  *
  * Exits non-zero when any check fails, so a DSH upgrade can be re-verified with
  * one command.
@@ -43,6 +46,24 @@ const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 /** The rank the installed SDK must keep giving packaged providers. */
 const EXPECTED_BUNDLED_SKILL_RANK = 600
+
+/**
+ * The display languages this bundle ships, each with the document its locale
+ * must resolve to. `zh-CN` and `pt-BR` exercise the region chain: the reader
+ * tries `zh-cn`, `zh-CN`, then `zh`.
+ */
+const DISPLAY_DOCUMENTS: readonly (readonly [string, string])[] = [
+  ['en', 'docs/DETAIL.md'],
+  ['de', 'docs/DETAIL.de.md'],
+  ['es', 'docs/DETAIL.es.md'],
+  ['fr', 'docs/DETAIL.fr.md'],
+  ['ja', 'docs/DETAIL.ja.md'],
+  ['pt', 'docs/DETAIL.pt.md'],
+  ['pt-BR', 'docs/DETAIL.pt.md'],
+  ['ru', 'docs/DETAIL.ru.md'],
+  ['vi', 'docs/DETAIL.vi.md'],
+  ['zh-CN', 'docs/DETAIL.zh.md']
+]
 
 /** Stops the asar re-exec from recursing. */
 const REEXEC_MARKER = 'DSH_COMPAT_REEXEC'
@@ -301,6 +322,41 @@ if (located) {
     console.log(`rank         : PACKAGED_SKILL_RANK=${value} is ${relation} BUNDLED_SKILL_RANK=${bundledRank}`)
     if (value >= bundledRank) {
       fail(`PACKAGED_SKILL_RANK (${value}) must stay below BUNDLED_SKILL_RANK (${bundledRank})`)
+    }
+  }
+
+  // ---- 5. display languages: the real reader must resolve every locale ----
+  const detailDir = join(located.root, '@deepseek-ai', 'dsh-plugin-detail')
+  const detailManifestPath = join(detailDir, 'package.json')
+  if (!existsSync(detailManifestPath)) {
+    note('@deepseek-ai/dsh-plugin-detail is not installed, so locale resolution was not checked')
+  } else {
+    const detailManifest = JSON.parse(await readFile(detailManifestPath, 'utf8'))
+    const detailEntry = packageEntry(detailDir, detailManifest)
+    if (detailEntry === null) {
+      fail('@deepseek-ai/dsh-plugin-detail declares no importable entry point')
+    } else {
+      try {
+        const detail: any = await import(detailEntry)
+        const files = detail.localFiles(pkgRoot, 'linked')
+        const signal = new AbortController().signal
+        const wrong: string[] = []
+        for (const [language, expected] of DISPLAY_DOCUMENTS) {
+          const document = await detail.readPackageDocument(files, '', detail.languageChain(language), 1024 * 1024, signal)
+          const resolved = document === undefined ? 'none' : `${document.origin} ${document.path}`
+          if (document?.origin !== 'locale' || document.path !== expected || !document.markdown.includes('preview.svg')) {
+            wrong.push(`${language} -> ${resolved}`)
+          }
+        }
+        if (wrong.length > 0) {
+          fail(`the display language chain resolved the wrong document: ${wrong.join('; ')}`)
+        } else {
+          console.log(`locales      : ${DISPLAY_DOCUMENTS.length} display languages resolved through the real reader`)
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message.split('\n')[0] : String(error)
+        fail(`locale resolution through the real reader failed: ${reason}`)
+      }
     }
   }
 }
