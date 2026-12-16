@@ -31,6 +31,12 @@
  *   5. Display languages: the installed detail reader must resolve each locale
  *      this bundle ships, including the region-tagged chains `zh-CN` and
  *      `pt-BR`, to that locale's document rather than the English fallback.
+ *   6. Bootstrap: `lib/index.js` must declare `skills` and `systemPrompt` in
+ *      `inject`, register exactly one `superpowers:bootstrap` section (order
+ *      100, `interpolate` disabled) whose provider yields the bootstrap for a
+ *      top-level session and withdraws it for a dispatched one. The static half
+ *      reads `@deepseek-ai/dsh-system-prompt`, a sibling package whose absence
+ *      is only a note.
  *
  * Exits non-zero when any check fails, so a DSH upgrade can be re-verified with
  * one command.
@@ -47,6 +53,15 @@ import { packageRoot } from './lib/skill-tree.ts'
 
 /** The rank the installed SDK must keep giving packaged providers. */
 const EXPECTED_BUNDLED_SKILL_RANK = 600
+
+/** The system-prompt section this plugin's session bootstrap registers. */
+const BOOTSTRAP_SECTION_NAME = 'superpowers:bootstrap'
+
+/** Placement the bootstrap section must keep, between persona (0) and policy (500). */
+const BOOTSTRAP_ORDER = 100
+
+/** Wording the bootstrap provider must carry; shared with src/bootstrap.ts. */
+const BOOTSTRAP_MARKER = 'You have superpowers'
 
 /**
  * The display languages this bundle ships, each with the document its locale
@@ -120,6 +135,31 @@ interface SdkLocation {
   cordisDir: string
   skillManifestPath: string
   cordisManifestPath: string
+}
+
+/** Reads the first declaration file a package directory actually ships. */
+async function readDeclarations(
+  dir: string,
+  declaredTypes: string,
+): Promise<{ path: string; rel: string; text: string } | null> {
+  const candidates = [...new Set([declaredTypes, 'lib/types/index.d.ts', 'src/index.ts'])]
+  for (const rel of candidates) {
+    const full = resolve(dir, rel)
+    if (!existsSync(full)) continue
+    return { path: full, rel, text: await readFile(full, 'utf8') }
+  }
+  return null
+}
+
+/** Runs one declaration-contract list, reporting every missing declaration. */
+function assertDeclared(
+  packageName: string,
+  text: string,
+  expectations: readonly (readonly [string, RegExp])[],
+): void {
+  for (const [label, pattern] of expectations) {
+    if (!pattern.test(text)) fail(`installed ${packageName} no longer declares: ${label}`)
+  }
 }
 
 function locateSdk(root: string, label: string): SdkLocation | null {
@@ -275,6 +315,39 @@ if (located) {
     }
   }
 
+  // ---- 6a. bootstrap: static contract of the system-prompt service ----------
+  // The section registry lives in a sibling package; an installation without it
+  // cannot carry the bootstrap, so its absence is a note rather than a failure,
+  // exactly as for @deepseek-ai/dsh-plugin-detail below.
+  const systemPromptDir = join(located.root, '@deepseek-ai', 'dsh-system-prompt')
+  const systemPromptManifestPath = join(systemPromptDir, 'package.json')
+  if (!existsSync(systemPromptManifestPath)) {
+    note('@deepseek-ai/dsh-system-prompt is not installed, so the bootstrap section contract was not checked')
+  } else {
+    const systemPromptManifest = JSON.parse(await readFile(systemPromptManifestPath, 'utf8'))
+    const declaredTypes = typeof systemPromptManifest.types === 'string'
+      ? systemPromptManifest.types
+      : 'lib/types/index.d.ts'
+    const declarations = await readDeclarations(systemPromptDir, declaredTypes)
+    if (declarations === null) {
+      fail(
+        `@deepseek-ai/dsh-system-prompt ships none of the declaration files this check reads: ${
+          [declaredTypes, 'lib/types/index.d.ts', 'src/index.ts'].join(', ')
+        }`
+      )
+    } else {
+      console.log(`prompt decls : ${declarations.rel} (from @deepseek-ai/dsh-system-prompt)`)
+      assertDeclared('@deepseek-ai/dsh-system-prompt', declarations.text, [
+        ['section(section: PromptSection): () => void', /section\(section:\s*PromptSection\)\s*:\s*\(\)\s*=>\s*void/],
+        [
+          'PromptSection.text as string | ((context: AssembleContext) => string)',
+          /readonly text:\s*string\s*\|\s*\(\(context:\s*AssembleContext\)\s*=>\s*string\)/
+        ],
+        ['AssembleContext.session?: Session', /session\?:\s+Session/]
+      ])
+    }
+  }
+
   // ---- 3. dynamic contract: mount into the real registry ---------------------
   const libEntry = join(packageRoot, 'lib', 'index.js')
   let built: any
@@ -292,8 +365,21 @@ if (located) {
         const ctx: any = new Context()
         new sdk.SkillRegistry(ctx) // registers itself as ctx.skills
 
+        // `systemPrompt` is a service of its own package, which the bare
+        // `Context` above does not mount, so hand the plugin a stub that records
+        // what it registers. Passing it as a host object is deliberate: a bare
+        // service holds its own state with `new`, so no provide() hook can fill
+        // the slot for an instance that was never constructed.
+        const registeredSections: any[] = []
+        const warnings: string[] = []
+        const systemPromptStub = {
+          section: (section: any): (() => void) => {
+            registeredSections.push(section)
+            return () => undefined
+          }
+        }
         built = await import(pathToFileURL(libEntry).href)
-        built.apply(ctx)
+        built.apply({ skills: ctx.skills, systemPrompt: systemPromptStub, logger: { warn: (message: string) => { warnings.push(message) } } })
 
         const summaries = await ctx.skills.list({})
         if (summaries.length === 0) fail('the real registry listed 0 skills from this plugin')
@@ -306,6 +392,57 @@ if (located) {
         }
         if (broken.length > 0) fail(`the real registry could not load: ${broken.join(', ')}`)
         console.log(`mounted      : ${summaries.length} skills listed and read through the real SkillRegistry`)
+
+        // ---- 6b. bootstrap: the section the plugin registered ------------------
+        if (built.BOOTSTRAP_SECTION_NAME !== BOOTSTRAP_SECTION_NAME) {
+          fail(`lib/index.js exports BOOTSTRAP_SECTION_NAME=${String(built.BOOTSTRAP_SECTION_NAME)}, expected ${BOOTSTRAP_SECTION_NAME}`)
+        }
+        if (built.BOOTSTRAP_ORDER !== BOOTSTRAP_ORDER) {
+          fail(`lib/index.js exports BOOTSTRAP_ORDER=${String(built.BOOTSTRAP_ORDER)}, expected ${BOOTSTRAP_ORDER}`)
+        }
+        const injected = Array.isArray(built.inject) ? built.inject : []
+        const missingInject = ['skills', 'systemPrompt'].filter((service) => !injected.includes(service))
+        if (missingInject.length > 0) {
+          fail(`lib/index.js inject is ${JSON.stringify(built.inject)}; it must name ${missingInject.join(' and ')}`)
+        }
+
+        const found = registeredSections.filter((section) => section?.name === BOOTSTRAP_SECTION_NAME)
+        if (found.length !== 1) {
+          fail(
+            `the plugin registered ${found.length} '${BOOTSTRAP_SECTION_NAME}' section(s), expected exactly one; ` +
+              `registered: ${registeredSections.map((section) => section?.name).join(', ') || '(none)'}`
+          )
+        } else {
+          const section = found[0]
+          if (section.order !== BOOTSTRAP_ORDER) {
+            fail(`'${BOOTSTRAP_SECTION_NAME}' must register at order ${BOOTSTRAP_ORDER}, not ${String(section.order)}`)
+          }
+          if (section.interpolate !== false) {
+            fail(`'${BOOTSTRAP_SECTION_NAME}' must disable interpolation (interpolate === false), not ${String(section.interpolate)}`)
+          }
+          const provider = section.text
+          if (typeof provider !== 'function') {
+            fail(`'${BOOTSTRAP_SECTION_NAME}'.text must be a provider function, not ${typeof provider}`)
+          } else {
+            const topLevel = provider({ session: { header: {} } })
+            if (typeof topLevel !== 'string' || !topLevel.includes(BOOTSTRAP_MARKER)) {
+              const detail = warnings.length > 0 ? `warnings: ${warnings.join('; ')}` : 'no warning was logged'
+              fail(`'${BOOTSTRAP_SECTION_NAME}' provider must yield text containing "${BOOTSTRAP_MARKER}" for a top-level session (${detail})`)
+            }
+            // Both markers of a dispatched session must withdraw the section.
+            const childContexts: [string, any][] = [
+              ['delegationDepth: 1', { session: { header: { delegationDepth: 1 } } }],
+              ["parentSession: 'x'", { session: { header: { parentSession: 'x' } } }]
+            ]
+            for (const [label, childContext] of childContexts) {
+              const child = provider(childContext)
+              if (child !== '') {
+                fail(`'${BOOTSTRAP_SECTION_NAME}' provider must yield '' for a subagent session (${label}), not ${JSON.stringify(child).slice(0, 40)}`)
+              }
+            }
+          }
+          console.log(`bootstrap    : system-prompt section ${BOOTSTRAP_SECTION_NAME} registered (order ${BOOTSTRAP_ORDER}, subagent sessions skipped)`)
+        }
       } catch (error) {
         const reason = error instanceof Error ? error.message.split('\n')[0] : String(error)
         fail(`mounting into the real SkillRegistry failed: ${reason}`)
