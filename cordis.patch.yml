@@ -1,0 +1,11 @@
+# DSH Superpowers bundle patch.
+#
+# Mounts the skill provider row over the dsh-base layer. Its provider
+# registers into the HOST layer of the `ctx.skills` registry, so every agent
+# preset's scope chain merges these skills.
+#
+# Later layers (the profile's own cordis.patch.yml and --patch overlays) can
+# still address this row by id.
+- insert:
+    - id: dsh-superpowers
+      name: 'dsh-superpowers'

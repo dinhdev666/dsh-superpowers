@@ -1,0 +1,63 @@
+{
+  "name": "dsh-superpowers",
+  "version": "0.1.0",
+  "description": "Superpowers skills for the DeepSeek Harness: TDD, debugging, planning, and collaboration skills ported from obra/superpowers",
+  "private": false,
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "lib",
+    "skills",
+    "port",
+    "scripts",
+    "locale",
+    "docs",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.check.json",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "verify": "node scripts/verify-skills.ts",
+    "compat": "node scripts/check-dsh-compat.ts",
+    "invariants": "node scripts/sync-from-upstream.ts --check",
+    "sync": "node scripts/sync-from-upstream.ts",
+    "check": "npm run typecheck && npm run build && npm test && npm run verify && npm run invariants && npm run compat"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "^5.9.3"
+  },
+  "author": "Phạm Văn Định",
+  "license": "MIT",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "skills",
+    "superpowers",
+    "typescript"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "superpowersUpstream": "v7.0.2"
+  }
+}

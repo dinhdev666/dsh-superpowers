@@ -1,0 +1,14 @@
+# Normalize every text file to LF, in the repository and in the working tree.
+# The skill tree ships bash helpers, and a CRLF shebang breaks them under Git
+# Bash; LF also keeps a synced skill byte-identical to its upstream file.
+* text=auto eol=lf
+
+# Binary assets must not be normalized.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.tgz binary
+*.gz binary
+*.zip binary

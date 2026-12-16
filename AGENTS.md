@@ -1,0 +1,111 @@
+# AGENTS.md
+
+Instructions for AI agents and contributors working in this repository.
+
+## Language policy
+
+**All project artifacts must be written in English.** This applies to:
+
+- Source code, identifiers, and inline comments
+- Documentation, READMEs, and this file
+- Commit messages, branch names, and pull request titles/descriptions
+- Issue and task descriptions, code review comments
+- Configuration files and their comments (including `.gitignore`)
+- Agent responses, plans, and notes recorded in the repository
+
+Do not add non-English text (for example Vietnamese) to any tracked file.
+Conversation with the user may happen in another language, but everything
+committed to this repository stays in English.
+
+## Repository layout
+
+```
+.
+|-- src/              # TypeScript source of the plugin (the code you edit)
+|-- lib/              # compiled JavaScript - shipped entry point, committed
+|-- skills/           # GENERATED skill tree synced from upstream; do not hand-edit
+|-- port/             # DSH-only files and rewrites replayed by the sync script
+|   `-- overrides/    # files copied over the synced tree (for example dsh-tools.md)
+|-- scripts/          # sync, verification, and compatibility tooling
+|-- test/             # test suite (node --test "test/**/*.test.ts")
+|-- docs/             # detail document (one feature image) and its preview SVG
+|-- locale/           # exported UI copy (meta.title, meta.description, meta.detail)
+|-- icon.svg          # plugin icon exported as ./icon
+|-- cordis.patch.yml  # bundle patch: inserts the dsh-superpowers row
+|-- package.json      # manifest, scripts, dsh.bundle.patch, engines.dsh
+`-- refers/           # reference projects - never committed
+```
+
+- `refers/` holds third-party or sample projects used as reference material.
+  It is listed in `.gitignore` and must not be committed, vendored, or copied
+  into the main source tree.
+- `package.json` declares `files`, so anything shipped to a profile must be
+  listed there: `lib`, `skills`, `port`, `scripts`, `locale`, `docs`,
+  `icon.svg`, `cordis.patch.yml`, `README.md`, `LICENSE`.
+
+## Build and test
+
+```sh
+npm install          # install devDependencies (TypeScript and Node types)
+npm run build        # tsc -p tsconfig.json -> lib/
+npm run typecheck    # type check only, no emit
+npm test             # node --test "test/**/*.test.ts"
+npm run verify       # check the skill tree: frontmatter, references, names
+npm run compat       # check the plugin against the installed DSH SDK
+npm run sync         # replay the upstream sync (rewrites skills/)
+npm run check        # build + test + verify + compat
+```
+
+Run `npm run check` before proposing a change. Nothing here needs a network
+connection at runtime, and the plugin has no runtime dependencies.
+
+## TypeScript first
+
+- **Edit `src/*.ts`, never `lib/*.js`.** `lib/` is compiled output, but it is
+  committed and shipped, because `lib/` is the package entry point a profile
+  loads. Rebuild with `npm run build` whenever `src/` changes, and commit both.
+- `tsconfig.json` enables `erasableSyntaxOnly`, so the source must stay valid
+  JavaScript once type annotations are stripped. Do not introduce enums,
+  namespaces, parameter properties, or any syntax that emits code.
+- The same rule applies to `scripts/*.ts`: they are run directly by Node
+  (`node scripts/verify-skills.ts`), which strips types instead of compiling, so
+  they must use erasable syntax only.
+- Keep the plugin free of runtime dependencies - Node built-ins only.
+
+## Generated content and reference material
+
+- `skills/` is generated. `scripts/sync-from-upstream.ts` rewrites the whole
+  tree from an upstream release, so a file added there directly is deleted on
+  the next sync. Durable changes go in the sync script or in `port/overrides/`.
+- The upstream basis is recorded in `package.json` as `dsh.superpowersUpstream`.
+  Updating it is a deliberate act: fetch that release, re-run the sync, then run
+  `npm run verify`.
+- `refers/` is reference material and is never committed.
+
+## Git conventions
+
+- Commit messages are in English, imperative mood, short subject line
+  (for example: `Add initial repository configuration`).
+- Keep commits focused on a single logical change.
+- Never commit secrets: `.env` files, keys, tokens, or credentials.
+- Never force-push shared branches.
+
+## Code conventions
+
+- Prefer clear English naming over abbreviations.
+- Comments explain why, not what.
+- Keep files ASCII-friendly unless non-ASCII characters are genuinely required
+  by the content (for example, user-facing translations).
+- Skill text keeps upstream wording; DSH-specific adaptations belong in the
+  sync script or in `port/overrides/`, not in a hand-edited `skills/` file.
+
+## Before committing
+
+1. Confirm every changed file is in English.
+2. Confirm `refers/` and other ignored paths are not staged.
+3. Confirm no secrets or local environment files are included.
+4. Confirm `lib/` matches `src/` (`npm run build`, then re-check the diff).
+5. Confirm `skills/` was produced by the sync script and not hand-edited.
+6. Confirm `docs/DETAIL.md` is still a single feature-image line, `meta.detail`
+   still names it, and `meta.description` in `locale/en.json` still carries the
+   capability, the entry point, and the limitations.

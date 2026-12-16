@@ -1,0 +1,265 @@
+# DSH Superpowers
+
+Superpowers for the **DeepSeek Harness** (DSH): a plugin bundle that registers
+15 skills ported from [obra/superpowers](https://github.com/obra/superpowers)
+v7.0.2 - test-driven development, systematic debugging, planning, code review,
+and collaboration patterns - as a **host-level skill provider**.
+
+Installing the bundle puts every skill into the skill catalog of each session in
+that profile, so any agent can load one with the `skill` tool.
+`using-superpowers` is the entry skill: it establishes how the others are found
+and when they apply.
+
+- [Install](#install)
+- [Verify](#verify)
+- [Skills](#skills)
+- [How it works](#how-it-works)
+- [Compatibility](#compatibility)
+- [Development](#development)
+- [Upstream sync](#upstream-sync)
+- [Adding your own skill](#adding-your-own-skill)
+- [License and attribution](#license-and-attribution)
+
+## Install
+
+The bundle is not published to a registry. Install it from this directory, from
+a tarball, or from a Git source. Every form needs a **profile restart** - the
+bundle row mounts at profile startup.
+
+Examples below use the `desktop` profile; substitute the profile you run.
+
+### From this directory
+
+```sh
+dsh plugin --profile desktop add D:\path\to\dsh-superpowers
+```
+
+A directory install is linked, not copied: local edits take effect at the next
+profile restart.
+
+### From a tarball
+
+```sh
+npm pack                                     # produces dsh-superpowers-0.1.0.tgz
+dsh plugin --profile desktop add D:\path\to\dsh-superpowers-0.1.0.tgz
+```
+
+### From a Git source
+
+```sh
+dsh plugin --profile desktop add <git-url>
+```
+
+Then restart the profile. If `dsh` is not on your `PATH`, run the same commands
+through the CLI of your installation.
+
+### Uninstall
+
+```sh
+dsh plugin --profile desktop remove dsh-superpowers
+```
+
+Restart the profile afterwards.
+
+## Verify
+
+After restarting the profile, the bundle layer must be composed:
+
+```sh
+dsh --profile desktop --dump-config
+```
+
+A `dsh-superpowers` row must be present. The 15 skills then appear in the agent
+skill catalog and load with the `skill` tool.
+
+## Skills
+
+| Skill | Purpose |
+| --- | --- |
+| `using-superpowers` | How to find and use skills; the entry skill |
+| `brainstorming` | Find out what you actually want, and why, before anything gets built |
+| `writing-plans` | Write an implementation plan from a spec, as bite-sized tasks |
+| `executing-plans` | Execute a plan inline in the current session, with one whole-branch review at the end |
+| `subagent-driven-development` | Dispatch a fresh implementer subagent per task, with reviews |
+| `dispatching-parallel-agents` | Fan independent work out across parallel agents |
+| `systematic-debugging` | Root-cause-first debugging discipline |
+| `test-driven-development` | The red-green-refactor loop |
+| `verification-before-completion` | Evidence before any success claim |
+| `requesting-code-review` | Get a rigorous review before merging |
+| `receiving-code-review` | Verify review feedback instead of implementing it blindly |
+| `finishing-a-development-branch` | Choose how to integrate completed work, then clean up |
+| `using-git-worktrees` | Isolated workspaces for feature work |
+| `writing-skills` | Author and validate new skills |
+| `diagnosing-superpowers` | Read a session's transcripts on disk and report what went wrong |
+
+## How it works
+
+- **Bundle layer.** `package.json` declares `dsh.bundle.patch`, pointing at
+  `cordis.patch.yml`. That patch inserts one row, `dsh-superpowers`, over the
+  `dsh-base` layer. Later layers - the profile's own patch, `--patch` overlays -
+  can still address the row by id.
+- **Host plugin.** The row's plugin (`lib/index.js`, compiled from `src/`) calls
+  `ctx.skills.registerProvider()` in `apply()`. Because the bundle row mounts at
+  the profile level, the provider registers into the host (global) layer of the
+  skill registry, so every agent preset's scope chain merges these skills.
+- **Lazy loading.** `list()` scans the package's own `skills/<name>/SKILL.md`
+  files - located from `import.meta.url`, an assembly fact of the package rather
+  than user configuration - and returns candidates parsed from the YAML
+  frontmatter (`name`, `description`, and `whenToUse` when the skill states one).
+  Listing parses only the frontmatter, so the catalog stays cheap; loading a
+  skill reads its file again and returns the body. Every candidate and loaded
+  definition points `resourceBase` at the skill's own directory, so relative
+  references to bundled scripts and reference files resolve.
+- **Rank.** The provider registers at rank 550, between the skill roots of your
+  own (100-500) and DSH's bundled roots (600). See
+  [Rank precedence](#rank-precedence) below.
+- **Zero runtime dependencies.** Node built-ins only, so a DSH dependency change
+  cannot break the plugin.
+- **Optional row config.** The row accepts `skillsDir` to point the provider at
+  another skill directory instead of the packaged `skills/`.
+
+### Rank precedence
+
+Inside one registry layer the registry sorts candidates by ascending rank and
+keeps the first, so the lowest rank wins a duplicate name. The table is
+therefore ordered by precedence - the top row wins:
+
+| Rank | Source |
+| --- | --- |
+| 100 | Project `.dsh/skills/` |
+| 200 | Project `.agents/skills/` |
+| 250 | Runtime registrations (`RUNTIME_RANK`) |
+| 300 | Custom roots configured for the filesystem provider |
+| 400 | User `$DSH_HOME/skills/` |
+| 500 | User `$DSH_HOME/.agents/skills/` |
+| **550** | **This package** (`PACKAGED_SKILL_RANK`) |
+| 600 | DSH bundled roots (`BUNDLED_SKILL_RANK`) |
+
+Read it as precedence, not as a count: rank 550 loses to every root of your own
+(100-500) and to runtime registrations (250), and wins over DSH's bundled roots
+(600), so a skill you write with the same name as a packaged one still wins. No
+bundled DSH skill currently shares one of these 15 names, so the 550 against 600
+relationship changes nothing today. Rank decides a collision only *within* one
+layer: a skill registered by an agent preset's own scope is nearer, and wins
+outright regardless of rank.
+
+### Display resources
+
+Plugin Manager reads the bundle's display metadata without activating the
+plugin, so these files are part of the deliverable:
+
+- `locale/en.json` holds `meta.title`, `meta.description` (the capability, where
+  it appears, and the limitations the detail page shows), and `meta.detail`.
+  English is the only locale this package ships.
+- `docs/DETAIL.md` is the detail document that `meta.detail` names. It is
+  exactly one feature-image line, and the image is `docs/preview.svg`: an
+  original, text-free illustration of the feature - skills listed in an agent
+  skill catalog, with one loaded through the skill tool.
+- `icon.svg` is exported as `./icon` and drawn by Plugin Manager at row and card
+  sizes.
+
+## Compatibility
+
+- `engines.dsh` is `^0.3.0-rc.2`.
+- The plugin was **verified against DSH 0.3.0-rc.2**. No other DSH version has
+  been tested, so no other compatibility claim is made here.
+- The bundle declares `engines.dsh` and no peer dependencies, so the harness
+  plugin compatibility gate checks that one range and nothing else: a DSH
+  release outside `^0.3.0-rc.2` skips the whole bundle. Nothing version-checks
+  the skill-provider interface it uses at run time, so after a DSH upgrade
+  re-run the compatibility check:
+
+  ```sh
+  npm run compat
+  # or point it at another installed DSH / node_modules directory:
+  node scripts/check-dsh-compat.ts <node_modules-dir>
+  ```
+
+  A machine with no DSH SDK to compare against reports the check as unchecked and
+  exits 0; pass an explicit directory or `--require` to make a missing SDK an
+  error instead.
+
+## Development
+
+```sh
+npm install          # devDependencies: TypeScript and Node types
+npm run build        # tsc -p tsconfig.json -> lib/
+npm run typecheck    # tsc -p tsconfig.check.json: src, scripts, and test, no emit
+npm test             # node --test "test/**/*.test.ts"
+npm run verify       # check the skill tree: frontmatter, references, names
+npm run invariants   # validate the generated skills/ tree against the DSH rules
+npm run compat       # check the plugin against the installed DSH SDK
+npm run sync         # rebuild skills/ from the upstream checkout
+npm run check        # typecheck + build + test + verify + invariants + compat
+```
+
+`lib/` is compiled output, but it is committed and shipped: it is the entry
+point a profile loads. Edit `src/*.ts`, run `npm run build`, and commit both.
+`scripts/` holds the sync, verification, and compatibility tools. They are
+TypeScript run directly by Node, so they must use erasable syntax only -- as
+`tsconfig.json` requires of `src/` as well. Node 23.6 or newer is required to run
+any of them, because type stripping is what makes them executable without a
+build step; the shipped `lib/` output runs on older Node.
+
+## Upstream sync
+
+The upstream basis is recorded in `package.json` as
+`dsh.superpowersUpstream` (`v7.0.2`). Nothing fetches upstream at install time
+or at runtime.
+
+`skills/` is **generated output** - do not hand-edit it. The sync script
+`scripts/sync-from-upstream.ts` rebuilds the tree from an upstream checkout and
+replays every DSH adaptation:
+
+```sh
+node scripts/sync-from-upstream.ts [upstream-dir] [--out <dir>]
+node scripts/sync-from-upstream.ts --check [--out <dir>]
+```
+
+- `upstream-dir` defaults to `refers/superpowers`, so a bare `npm run sync`
+  rebuilds `skills/` from that checkout.
+- `--out <dir>` reads or writes a different skill tree instead of `skills/`,
+  which is how a sync is inspected without touching the shipped tree.
+- `--check` validates a tree in place and writes nothing: the 15 expected skill
+  directories, a `SKILL.md` in each, none of the per-harness reference files
+  that `dsh-tools.md` replaces, every `port/overrides/**` file present and
+  byte-identical, no surviving `superpowers:` namespace prefix or another
+  harness's home path, every helper invocation naming its interpreter, and every
+  DSH adaptation still visible.
+
+`port/overrides/**` are DSH-only files copied over the synced tree on every run -
+today `using-superpowers/references/dsh-tools.md`, which replaces the per-harness
+reference files upstream ships for Claude Code, Codex, Gemini, Copilot, Pi,
+Antigravity, Hermes, and Muse. The run is asserted, not best-effort: an upstream
+anchor that no longer matches aborts the sync instead of dropping the rewrite.
+
+To take a newer upstream release:
+
+1. Fetch the release you want from
+   `https://github.com/obra/superpowers` into a directory.
+2. Sync it: `node scripts/sync-from-upstream.ts <directory>` (or `npm run sync`
+   to use the default `refers/superpowers` checkout). This rewrites `skills/`.
+3. Run `npm run verify`, then `npm test`.
+4. Update `dsh.superpowersUpstream` in `package.json` to the release you synced.
+   The sync warns when the recorded version and the checkout disagree.
+
+## Adding your own skill
+
+The provider discovers any `skills/<kebab-name>/SKILL.md` in the package whose
+frontmatter carries `name` and `description`. Adding a file there is not durable,
+though: `skills/` is regenerated by the sync, so a skill dropped into it is
+deleted on the next run. Put your own skills in one of these places instead:
+
+- `$DSH_HOME/skills/` (user level) or your project's `.dsh/skills/` /
+  `.agents/skills/` - the harness discovers them itself, and they outrank this
+  package's copies;
+- or `port/overrides/<kebab-name>/`, which the sync replays into the generated
+  tree, when the skill belongs to this package.
+
+## License and attribution
+
+MIT. Copyright (c) 2026 Phạm Văn Định.
+
+Skill content is adapted from
+[obra/superpowers](https://github.com/obra/superpowers) (MIT), copyright Jesse
+Vincent and contributors.

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH Superpowers",
+    "description": "Registers 15 obra/superpowers skills for test-driven development, debugging, planning, and collaboration into every session's skill catalog, where they load through the skill tool with using-superpowers as the entry point. Installing needs a profile restart, the packaged skills are read-only, and they rank below your own project and user skills, so a same-name skill you write still wins.",
+    "detail": "docs/DETAIL.md"
+  }
+}
