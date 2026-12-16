@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFile, readdir, stat } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
-import { fileURLToPath } from 'node:url'
 
-const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+import { packageRoot } from './helpers.ts'
 
 /**
  * The display languages DSH 0.3.0-rc.2 offers (`dsh-timeline/src/policy.ts`

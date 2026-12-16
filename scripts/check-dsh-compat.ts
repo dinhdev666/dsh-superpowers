@@ -4,10 +4,11 @@
  *
  *   node scripts/check-dsh-compat.ts [node_modules-dir]
  *
- * The SDK is resolved from `$DSH_INSTALL_DIR` (the installed `@deepseek-ai/dsh`
- * package), then `$DSH_NODE_MODULES`, then `$DSH_HOME/profiles/node_modules`. An
- * explicit `[node_modules-dir]` argument is authoritative and replaces that
- * search: naming a directory that holds no SDK is an error, not a fallback.
+ * The SDK is resolved from an explicit `[node_modules-dir]` argument first, then
+ * `$DSH_NODE_MODULES`, then `$DSH_INSTALL_DIR` (the installed `@deepseek-ai/dsh`
+ * package), then `$DSH_HOME/profiles/node_modules`. The argument is
+ * authoritative: naming a directory that holds no SDK is an error, not a
+ * fallback.
  *
  * A DSH installed from the desktop build lives inside `app.asar`, which a plain
  * `node` cannot read. When the SDK is only visible there, this script
@@ -42,7 +43,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+import { packageRoot } from './lib/skill-tree.ts'
 
 /** The rank the installed SDK must keep giving packaged providers. */
 const EXPECTED_BUNDLED_SKILL_RANK = 600
@@ -275,7 +276,7 @@ if (located) {
   }
 
   // ---- 3. dynamic contract: mount into the real registry ---------------------
-  const libEntry = join(pkgRoot, 'lib', 'index.js')
+  const libEntry = join(packageRoot, 'lib', 'index.js')
   let built: any
   if (!existsSync(libEntry)) {
     fail('lib/index.js is missing, so the plugin cannot be mounted; run npm run build first')
@@ -338,7 +339,7 @@ if (located) {
     } else {
       try {
         const detail: any = await import(detailEntry)
-        const files = detail.localFiles(pkgRoot, 'linked')
+        const files = detail.localFiles(packageRoot, 'linked')
         const signal = new AbortController().signal
         const wrong: string[] = []
         for (const [language, expected] of DISPLAY_DOCUMENTS) {

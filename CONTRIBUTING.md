@@ -39,8 +39,10 @@ change that caused them.
 These are not style preferences; the checks in `pnpm run check` depend on them.
 
 - **English only.** Source, comments, documentation, commit messages, branch
-  names, and pull request text are written in English. The only exception is the
-  copyright holder's legal name in `LICENSE` and `README.md`.
+  names, and pull request text are written in English. Two exceptions are
+  user-facing or legal copy: `locale/*.json` and `docs/DETAIL.<language>.md`
+  hold the localized text they declare, and the copyright holder's legal name
+  appears in `LICENSE`, `README.md`, and `package.json`.
 - **`skills/` is generated.** Never hand-edit the tree. A durable change goes in
   `scripts/sync-from-upstream.ts` (the rewrites) or in `port/overrides/` (files
   copied over the synced tree). The next sync deletes anything else you add.

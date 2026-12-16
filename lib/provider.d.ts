@@ -3,15 +3,15 @@
  *
  * @module dsh-superpowers/provider
  */
-import type { HostLogger, SkillProvider } from './types.ts';
-export interface SkillProviderOptions {
-    /** Directory that holds the packaged skill folders. */
-    readonly root: string;
+import { type DiscoverOptions } from './discovery.ts';
+import type { SkillProvider } from './types.ts';
+/**
+ * Options for the packaged-skill provider: the discovery options a listing
+ * needs, plus the provider name the catalog shows.
+ */
+export interface SkillProviderOptions extends Omit<DiscoverOptions, 'provider' | 'signal'> {
     /** Provider name shown in the catalog. Defaults to `dsh-superpowers`. */
     readonly name?: string;
-    /** Registry rank; defaults to `PACKAGED_SKILL_RANK`. */
-    readonly rank?: number;
-    readonly logger?: HostLogger | undefined;
 }
 /**
  * Create the packaged-skill provider.

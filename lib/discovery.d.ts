@@ -8,9 +8,7 @@
  * @module dsh-superpowers/discovery
  */
 import { type SkillFrontmatter } from './frontmatter.ts';
-import { type HostLogger, type SkillCandidate, type SkillResourceBase } from './types.ts';
-/** The file every skill directory must carry. */
-export declare const SKILL_FILE_NAME = "SKILL.md";
+import { type HostLogger, type SkillCandidate, type SkillSummary } from './types.ts';
 /** A skill directory whose document has been read and validated. */
 export interface SkillRecord {
     readonly frontmatter: SkillFrontmatter;
@@ -28,7 +26,7 @@ export interface DiscoverOptions {
     readonly root: string;
     /** Provider name recorded on every candidate. */
     readonly provider: string;
-    readonly rank?: number;
+    readonly rank?: number | undefined;
     readonly logger?: HostLogger | undefined;
     readonly signal?: AbortSignal | undefined;
 }
@@ -44,8 +42,15 @@ export declare function readSkillDirectory(directory: string, logger?: HostLogge
  * @returns candidates sorted by name, empty when the root is unreadable.
  */
 export declare function discoverSkills(options: DiscoverOptions): Promise<readonly SkillCandidate[]>;
-/** A skill directory as its relative-reference base. */
-export declare function directoryBase(directory: string): SkillResourceBase;
+/**
+ * Build the catalog fields a candidate and a loaded definition share, so both
+ * paths describe the same skill identically.
+ * @param record - the validated skill directory.
+ * @param provider - provider name recorded on the summary.
+ */
+export declare function toSummary(record: SkillRecord, provider: string): SkillSummary & {
+    readonly metadata?: Readonly<Record<string, unknown>>;
+};
 /** Read the locator this provider attached to a candidate. */
 export declare function locatorOf(candidate: SkillCandidate): SkillLocator | undefined;
 export {};

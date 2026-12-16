@@ -131,7 +131,7 @@ therefore ordered by precedence - the top row wins:
 | 250 | Runtime registrations (`RUNTIME_RANK`) |
 | 300 | Custom roots configured for the filesystem provider |
 | 400 | User `$DSH_HOME/skills/` |
-| 500 | User `$DSH_HOME/.agents/skills/` |
+| 500 | User `~/.agents/skills/` (`$DSH_AGENTS_HOME`) |
 | **550** | **This package** (`PACKAGED_SKILL_RANK`) |
 | 600 | DSH bundled roots (`BUNDLED_SKILL_RANK`) |
 
@@ -214,11 +214,12 @@ name that is not a pnpm built-in.
 
 `lib/` is compiled output, but it is committed and shipped: it is the entry
 point a profile loads. Edit `src/*.ts`, run `pnpm run build`, and commit both.
-`scripts/` holds the sync, verification, and compatibility tools. They are
-TypeScript run directly by Node, so they must use erasable syntax only -- as
-`tsconfig.json` requires of `src/` as well. Node 24 or newer is required to run
-them, because type stripping is what makes them executable without a
-build step; the shipped `lib/` output runs on older Node.
+`scripts/` holds the sync, verification, and compatibility tools, and
+`scripts/lib/` the side-effect-free helpers they share. They are TypeScript run
+directly by Node, so they must use erasable syntax only -- as `tsconfig.json`
+requires of `src/` as well. Node 24 or newer is required to run them, because
+type stripping is what makes them executable without a build step; the shipped
+`lib/` output runs on older Node.
 
 ## Upstream sync
 
@@ -248,8 +249,8 @@ node scripts/sync-from-upstream.ts --check [--out <dir>]
 
 `port/overrides/**` are DSH-only files copied over the synced tree on every run -
 today `using-superpowers/references/dsh-tools.md`, which replaces the per-harness
-reference files upstream ships for Claude Code, Codex, Gemini, Copilot, Pi,
-Antigravity, Hermes, and Muse. The run is asserted, not best-effort: an upstream
+reference files upstream ships for Claude Code, Codex, Gemini, Pi, Antigravity,
+Hermes, and Muse. The run is asserted, not best-effort: an upstream
 anchor that no longer matches aborts the sync instead of dropping the rewrite.
 
 To take a newer upstream release:

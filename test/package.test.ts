@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFile, readdir, stat } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { fileURLToPath } from 'node:url'
 
 import { isSkillName, parseSkillDocument } from '../src/frontmatter.ts'
 
-const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+import { packageRoot } from './helpers.ts'
 
 interface Manifest {
   readonly name: string

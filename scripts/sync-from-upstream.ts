@@ -18,7 +18,7 @@
  *   1. `port/overrides/**` are DSH-only files copied over the synced tree
  *      (currently `using-superpowers/references/dsh-tools.md`, which replaces
  *      the per-harness reference files upstream ships for Claude Code, Codex,
- *      Gemini, Copilot, Pi, Antigravity, Hermes and Muse).
+ *      Gemini, Pi, Antigravity, Hermes and Muse).
  *   2. The transforms below rewrite upstream text that names another harness,
  *      another harness's home directory, or a bare script path.
  *   3. Every remaining `superpowers:` namespace prefix is stripped: the DSH
@@ -34,13 +34,13 @@
  */
 import { existsSync, rmdirSync, rmSync } from 'node:fs'
 import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 
-const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const destSkills = join(pkgRoot, 'skills')
-const overridesRoot = join(pkgRoot, 'port', 'overrides')
-const defaultUpstream = join(pkgRoot, 'refers', 'superpowers')
+import { ILLUSTRATIVE_PATHS, packageRoot, toPosix, walkFiles } from './lib/skill-tree.ts'
+
+const destSkills = join(packageRoot, 'skills')
+const overridesRoot = join(packageRoot, 'port', 'overrides')
+const defaultUpstream = join(packageRoot, 'refers', 'superpowers')
 
 const UPSTREAM_SKILLS = [
   'brainstorming',
@@ -86,9 +86,6 @@ const HELPER_COMMANDS = new Set([
   'task-done',
   'render-graphs.js'
 ])
-
-/** Names that appear only as illustrative examples in prose, never as real files. */
-const ILLUSTRATIVE = new Set(['scripts/tool.sh', 'scripts/tool.js', 'scripts/helper.py', 'scripts/helper.sh'])
 
 interface Transform {
   name: string
@@ -303,15 +300,12 @@ const TRANSFORMS: Transform[] = [
 
 const TEXT_EXTENSIONS = new Set(['.md', '.markdown', '.txt', '.js', '.cjs', '.mjs', '.ts', '.sh', '.dot', '.html'])
 
-/** @returns {Promise<string[]>} repo-relative file paths under `root`. */
-async function walk(root: string, current: string = root): Promise<string[]> {
-  const out: string[] = []
-  for (const entry of await readdir(current, { withFileTypes: true })) {
-    const full = join(current, entry.name)
-    if (entry.isDirectory()) out.push(...(await walk(root, full)))
-    else out.push(relative(root, full).split(sep).join('/'))
-  }
-  return out
+/**
+ * File paths under `root`, relative to it and always `/`-separated.
+ * @returns the files in the order the shared walker reports them.
+ */
+async function walk(root: string): Promise<string[]> {
+  return (await walkFiles(root)).map((file) => toPosix(relative(root, file)))
 }
 
 function isTextFile(rel: string): boolean {
@@ -472,7 +466,7 @@ async function checkTree(root: string): Promise<void> {
         if (!match) continue
         const helper = match[1]
         if (helper === undefined) continue
-        if (ILLUSTRATIVE.has(`scripts/${helper}`)) continue
+        if (ILLUSTRATIVE_PATHS.has(`scripts/${helper}`)) continue
         if (!HELPER_COMMANDS.has(helper)) continue
         if (!/^(bash|node) /.test(command)) bad(`${rel}: helper invocation does not name its interpreter: ${command}`)
       }
@@ -679,7 +673,7 @@ async function syncFromUpstream(upstreamRoot: string): Promise<void> {
   // Guard the recorded upstream version.
   let recorded: string | undefined
   try {
-    const pkg = JSON.parse(await readFile(join(pkgRoot, 'package.json'), 'utf8'))
+    const pkg = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'))
     recorded = pkg.dsh?.superpowersUpstream
   } catch {
     /* package.json is optional for an inspection run */
@@ -708,7 +702,7 @@ if (checkOnly) {
 
   // A sync replaces the destination wholesale, so refuse anything that is not
   // obviously a skill tree. A missing destination is fine: it is being created.
-  if (dest === resolve(pkgRoot)) usage(`refusing to sync into the package root: ${dest}`)
+  if (dest === resolve(packageRoot)) usage(`refusing to sync into the package root: ${dest}`)
   if (dirname(dest) === dest) usage(`refusing to sync into a filesystem root: ${dest}`)
   if (existsSync(dest) && !existsSync(join(dest, 'using-superpowers', 'SKILL.md'))) {
     usage(`refusing to replace ${dest}: it does not look like a synced skill tree`)

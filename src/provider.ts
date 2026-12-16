@@ -8,24 +8,23 @@ import {
   discoverSkills,
   locatorOf,
   readSkillDirectory,
+  toSummary,
   type DiscoverOptions,
 } from './discovery.ts'
 import type {
-  HostLogger,
   SkillCandidate,
   SkillDefinition,
   SkillLookupOptions,
   SkillProvider,
 } from './types.ts'
 
-export interface SkillProviderOptions {
-  /** Directory that holds the packaged skill folders. */
-  readonly root: string
+/**
+ * Options for the packaged-skill provider: the discovery options a listing
+ * needs, plus the provider name the catalog shows.
+ */
+export interface SkillProviderOptions extends Omit<DiscoverOptions, 'provider' | 'signal'> {
   /** Provider name shown in the catalog. Defaults to `dsh-superpowers`. */
   readonly name?: string
-  /** Registry rank; defaults to `PACKAGED_SKILL_RANK`. */
-  readonly rank?: number
-  readonly logger?: HostLogger | undefined
 }
 
 /**
@@ -38,16 +37,13 @@ export function createSkillProvider(options: SkillProviderOptions): SkillProvide
   const discoverOptions: DiscoverOptions = {
     root: options.root,
     provider: providerName,
-    ...(options.rank === undefined ? {} : { rank: options.rank }),
-    ...(options.logger === undefined ? {} : { logger: options.logger }),
+    rank: options.rank,
+    logger: options.logger,
   }
   return {
     name: providerName,
     async list(lookup: SkillLookupOptions): Promise<readonly SkillCandidate[]> {
-      return await discoverSkills({
-        ...discoverOptions,
-        ...(lookup.signal === undefined ? {} : { signal: lookup.signal }),
-      })
+      return await discoverSkills({ ...discoverOptions, signal: lookup.signal })
     },
     async get(
       candidate: SkillCandidate,
@@ -58,19 +54,7 @@ export function createSkillProvider(options: SkillProviderOptions): SkillProvide
       if (lookup.signal?.aborted === true) return undefined
       const record = await readSkillDirectory(locator.directory, options.logger)
       if (record === undefined) return undefined
-      const { frontmatter } = record
-      return {
-        name: frontmatter.name,
-        description: frontmatter.description,
-        ...(frontmatter.whenToUse === undefined ? {} : { whenToUse: frontmatter.whenToUse }),
-        invocation: frontmatter.invocation,
-        source: 'custom',
-        provider: providerName,
-        resourceBase: { kind: 'directory', path: locator.directory },
-        path: record.path,
-        ...(frontmatter.metadata === undefined ? {} : { metadata: frontmatter.metadata }),
-        content: record.content,
-      }
+      return { ...toSummary(record, providerName), content: record.content }
     },
   }
 }

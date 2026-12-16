@@ -13,11 +13,12 @@ Instructions for AI agents and contributors working in this repository.
 - Configuration files and their comments (including `.gitignore`)
 - Agent responses, plans, and notes recorded in the repository
 
-Do not add non-English text to any tracked file, with one deliberate exception:
+Do not add non-English text to any tracked file, with two deliberate exceptions:
 `locale/*.json` and the localized `docs/DETAIL.<language>.md` documents are
-user-facing copy and must be written in the language they declare. Conversation
-with the user may happen in another language, but every other committed artifact
-stays in English.
+user-facing copy and must be written in the language they declare, and the
+copyright holder's legal name appears in `LICENSE`, `README.md`, and
+`package.json`. Conversation with the user may happen in another language, but
+every other committed artifact stays in English.
 
 ## Repository layout
 
@@ -29,6 +30,7 @@ stays in English.
 |-- port/             # DSH-only files and rewrites replayed by the sync script
 |   `-- overrides/    # files copied over the synced tree (for example dsh-tools.md)
 |-- scripts/          # sync, verification, and compatibility tooling
+|   `-- lib/          # side-effect-free helpers shared by those tools
 |-- test/             # test suite (node --test "test/**/*.test.ts")
 |-- docs/             # localized detail documents (one feature image each) + preview.svg
 |-- locale/           # one file per display language; meta.title, meta.description, meta.detail

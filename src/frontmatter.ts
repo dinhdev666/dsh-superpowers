@@ -3,8 +3,10 @@
  *
  * The harness consumes three scalar fields (`name`, `description`,
  * `whenToUse`) plus the two invocation switches, and it ignores unknown keys
- * apart from a `metadata` object. Only that surface is parsed here: a full YAML
- * engine would add a dependency for data the skill format does not use.
+ * apart from a `metadata` object. This parser validates that surface and keeps
+ * every remaining scalar verbatim as metadata, so richer frontmatter survives;
+ * a full YAML engine would add a dependency for data the skill format does not
+ * use.
  *
  * @module dsh-superpowers/frontmatter
  */
@@ -22,6 +24,15 @@ export interface SkillFrontmatter {
   readonly invocation: SkillInvocationPolicy
   readonly metadata?: Readonly<Record<string, unknown>>
 }
+
+/** Frontmatter keys this parser consumes itself; every other key survives. */
+const CONSUMED_FIELDS = new Set([
+  'name',
+  'description',
+  'whenToUse',
+  'disable-model-invocation',
+  'user-invocable',
+])
 
 /** A parsed document, or the reason it was rejected. */
 export type SkillDocument =
@@ -156,16 +167,9 @@ function booleanField(fields: Map<string, string>, key: string): boolean | undef
 
 /** Every scalar not consumed by this parser, so richer metadata survives. */
 function collectMetadata(fields: Map<string, string>): Record<string, unknown> | undefined {
-  const consumed = new Set([
-    'name',
-    'description',
-    'whenToUse',
-    'disable-model-invocation',
-    'user-invocable',
-  ])
   const metadata: Record<string, unknown> = {}
   for (const [key, value] of fields) {
-    if (consumed.has(key)) continue
+    if (CONSUMED_FIELDS.has(key)) continue
     metadata[key] = value
   }
   return Object.keys(metadata).length === 0 ? undefined : metadata

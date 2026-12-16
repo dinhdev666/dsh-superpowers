@@ -14,13 +14,15 @@ import { join } from 'node:path'
 import { parseSkillDocument, type SkillFrontmatter } from './frontmatter.ts'
 import {
   PACKAGED_SKILL_RANK,
+  SKILL_SOURCE,
   type HostLogger,
   type SkillCandidate,
   type SkillResourceBase,
+  type SkillSummary,
 } from './types.ts'
 
 /** The file every skill directory must carry. */
-export const SKILL_FILE_NAME = 'SKILL.md'
+const SKILL_FILE_NAME = 'SKILL.md'
 
 /** A skill directory whose document has been read and validated. */
 export interface SkillRecord {
@@ -41,7 +43,7 @@ export interface DiscoverOptions {
   readonly root: string
   /** Provider name recorded on every candidate. */
   readonly provider: string
-  readonly rank?: number
+  readonly rank?: number | undefined
   readonly logger?: HostLogger | undefined
   readonly signal?: AbortSignal | undefined
 }
@@ -103,24 +105,39 @@ function toCandidate(
   provider: string,
   rank: number,
 ): SkillCandidate {
+  return {
+    ...toSummary(record, provider),
+    rank,
+    locator: { directory: record.directory, path: record.path } satisfies SkillLocator,
+  }
+}
+
+/**
+ * Build the catalog fields a candidate and a loaded definition share, so both
+ * paths describe the same skill identically.
+ * @param record - the validated skill directory.
+ * @param provider - provider name recorded on the summary.
+ */
+export function toSummary(
+  record: SkillRecord,
+  provider: string,
+): SkillSummary & { readonly metadata?: Readonly<Record<string, unknown>> } {
   const { frontmatter } = record
   return {
     name: frontmatter.name,
     description: frontmatter.description,
     ...(frontmatter.whenToUse === undefined ? {} : { whenToUse: frontmatter.whenToUse }),
     invocation: frontmatter.invocation,
-    source: 'custom',
+    source: SKILL_SOURCE,
     provider,
-    rank,
     resourceBase: directoryBase(record.directory),
     path: record.path,
-    locator: { directory: record.directory, path: record.path } satisfies SkillLocator,
     ...(frontmatter.metadata === undefined ? {} : { metadata: frontmatter.metadata }),
   }
 }
 
 /** A skill directory as its relative-reference base. */
-export function directoryBase(directory: string): SkillResourceBase {
+function directoryBase(directory: string): SkillResourceBase {
   return { kind: 'directory', path: directory }
 }
 

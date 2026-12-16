@@ -3,8 +3,10 @@
  *
  * The harness consumes three scalar fields (`name`, `description`,
  * `whenToUse`) plus the two invocation switches, and it ignores unknown keys
- * apart from a `metadata` object. Only that surface is parsed here: a full YAML
- * engine would add a dependency for data the skill format does not use.
+ * apart from a `metadata` object. This parser validates that surface and keeps
+ * every remaining scalar verbatim as metadata, so richer frontmatter survives;
+ * a full YAML engine would add a dependency for data the skill format does not
+ * use.
  *
  * @module dsh-superpowers/frontmatter
  */

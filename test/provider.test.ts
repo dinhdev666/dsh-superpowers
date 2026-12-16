@@ -6,14 +6,9 @@ import { after, before, describe, it } from 'node:test'
 
 import { discoverSkills, readSkillDirectory } from '../src/discovery.ts'
 import { createSkillProvider } from '../src/provider.ts'
-import { PACKAGED_SKILL_RANK, type SkillCandidate, type SkillProvider } from '../src/types.ts'
+import { PACKAGED_SKILL_RANK } from '../src/types.ts'
 
-/** The provider always returns the array form; narrow the registry's union. */
-async function listCandidates(provider: SkillProvider): Promise<readonly SkillCandidate[]> {
-  const listed = await provider.list({})
-  if ('candidates' in listed) return listed.candidates
-  return listed
-}
+import { listCandidates } from './helpers.ts'
 
 let root: string
 

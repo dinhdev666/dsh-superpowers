@@ -58,9 +58,9 @@ helper invoked through the interpreter it needs).
 | --- | --- |
 | Skill directories | 15 |
 | Files | 75 |
-| Total bytes | 458,216 |
+| Total bytes | 458,086 |
 | Synced upstream | v7.1.0 |
 | Adaptations | 16 of 16 (10 rewritten from upstream text, 6 upstream had already adopted) |
 
-The largest `SKILL.md` is `subagent-driven-development` at 19,944 bytes, below
+The largest `SKILL.md` is `executing-plans` at 19,957 bytes, below
 the 20,000-byte ceiling upstream's own skill-size check enforces.

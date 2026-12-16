@@ -22,18 +22,15 @@
  *
  * @module scripts/verify-skills
  */
-import { readFile, readdir, stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
-const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const skillsRoot = join(pkgRoot, 'skills')
+import { ILLUSTRATIVE_PATHS, packageRoot, toPosix, walkFiles } from './lib/skill-tree.ts'
+
+const skillsRoot = join(packageRoot, 'skills')
 
 /** The SDK name rule; mirrors `SKILL_NAME` in `@deepseek-ai/dsh-skill`. */
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-
-/** Names that appear only as illustrative examples in prose, never as real files. */
-const ILLUSTRATIVE = new Set(['scripts/tool.sh', 'scripts/tool.js', 'scripts/helper.py', 'scripts/helper.sh'])
 
 /** A skill body is always `skills/<name>/SKILL.md`, never nested deeper. */
 const SKILL_FILE = /^[^/]+\/SKILL\.md$/
@@ -95,7 +92,7 @@ function relativeToSkills(absolute: string): string | null {
   const root = resolve(skillsRoot)
   const target = resolve(absolute)
   if (normalize(target) !== normalize(root) && !normalize(target).startsWith(normalize(root) + sep)) return null
-  return relative(root, target).split(sep).join('/')
+  return toPosix(relative(root, target))
 }
 
 const seen = new Set<string>()
@@ -160,19 +157,8 @@ if (providerLabels.size > 1) {
 
 // ---- 3 & 4: lint the files on disk -------------------------------------------
 
-/** @returns {Promise<string[]>} absolute file paths under `current`. */
-async function walk(current: string): Promise<string[]> {
-  const out: string[] = []
-  for (const entry of await readdir(current, { withFileTypes: true })) {
-    const full = join(current, entry.name)
-    if (entry.isDirectory()) out.push(...(await walk(full)))
-    else out.push(full)
-  }
-  return out
-}
-
-const files = await walk(skillsRoot)
-const allPaths = files.map((file) => relative(skillsRoot, file).split(sep).join('/'))
+const files = await walkFiles(skillsRoot)
+const allPaths = files.map((file) => toPosix(relative(skillsRoot, file)))
 const exists = async (path: string): Promise<boolean> => Boolean(await stat(path).catch(() => null))
 
 /** Map every line inside a fence to an empty line so examples are not linted. */
@@ -209,7 +195,7 @@ async function resolveRef(file: string, target: string): Promise<string | null> 
 }
 
 for (const file of files) {
-  const rel = relative(skillsRoot, file).split(sep).join('/')
+  const rel = toPosix(relative(skillsRoot, file))
   if (!/\.(md|markdown)$/i.test(rel)) continue
   const text = blankFences(await readFile(file, 'utf8'))
 
@@ -230,14 +216,14 @@ for (const file of files) {
     for (const match of line.matchAll(/`((?:\.\.\/)*(?:scripts|references)\/[A-Za-z0-9._-]+)/g)) {
       const target = match[1]
       if (target === undefined) continue
-      if (ILLUSTRATIVE.has(target)) continue
+      if (ILLUSTRATIVE_PATHS.has(target)) continue
       if (!(await resolveRef(file, target))) fail(`${rel}:${index + 1}: referenced path does not ship: ${target}`)
     }
   }
 }
 
 for (const file of files) {
-  const rel = relative(skillsRoot, file).split(sep).join('/')
+  const rel = toPosix(relative(skillsRoot, file))
   if (!SKILL_FILE.test(rel)) continue
   if (!seen.has(rel)) fail(`provider.list() did not return ${rel}`)
 }
