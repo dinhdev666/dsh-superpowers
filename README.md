@@ -3,12 +3,16 @@
 Superpowers for the **DeepSeek Harness** (DSH): a plugin bundle that registers
 15 skills ported from [obra/superpowers](https://github.com/obra/superpowers)
 v7.1.0 - test-driven development, systematic debugging, planning, code review,
-and collaboration patterns - as a **host-level skill provider**.
+and collaboration patterns - as a **host-level skill provider**, and admits the
+`using-superpowers` bootstrap into every top-level session.
 
 Installing the bundle puts every skill into the skill catalog of each session in
 that profile, so any agent can load one with the `skill` tool.
 `using-superpowers` is the entry skill: it establishes how the others are found
-and when they apply.
+and when they apply. Upstream injects that skill at session start through a
+`SessionStart` hook; DSH has no shell hooks, so the bundle registers the same
+text as a system-prompt section instead, which is what makes the skills
+auto-trigger.
 
 - [Install](#install)
 - [Verify](#verify)
@@ -70,7 +74,9 @@ dsh --profile desktop --dump-config
 ```
 
 A `dsh-superpowers` row must be present. The 15 skills then appear in the agent
-skill catalog and load with the `skill` tool.
+skill catalog and load with the `skill` tool, and a new top-level session starts
+with the `using-superpowers` bootstrap already in its system prompt (a session
+dispatched through `subagent` deliberately does not).
 
 ## Skills
 
@@ -102,6 +108,17 @@ skill catalog and load with the `skill` tool.
   `ctx.skills.registerProvider()` in `apply()`. Because the bundle row mounts at
   the profile level, the provider registers into the host (global) layer of the
   skill registry, so every agent preset's scope chain merges these skills.
+- **Session bootstrap.** DSH has no shell-hook runner, so upstream's
+  `SessionStart` hook becomes a system-prompt section named
+  `superpowers:bootstrap` at order 100: the plugin reads
+  `skills/using-superpowers/SKILL.md` once and hands the prompt registry a
+  provider that returns its body wrapped the way upstream wraps it, plus a
+  compact DSH tool mapping. The section is admitted into the session log as a
+  system message, so it survives resume and compaction like any other prompt
+  input. A dispatched subagent session receives empty text, which withdraws the
+  section - upstream skips the bootstrap in worker sessions for the same reason,
+  so a worker does not restart the design or approval cycle its parent already
+  authorized. `Config.bootstrap: false` on the row disables the injection.
 - **Lazy loading.** `list()` scans the package's own `skills/<name>/SKILL.md`
   files - located from `import.meta.url`, an assembly fact of the package rather
   than user configuration - and returns candidates parsed from the YAML
@@ -116,7 +133,8 @@ skill catalog and load with the `skill` tool.
 - **Zero runtime dependencies.** Node built-ins only, so a DSH dependency change
   cannot break the plugin.
 - **Optional row config.** The row accepts `skillsDir` to point the provider at
-  another skill directory instead of the packaged `skills/`.
+  another skill directory instead of the packaged `skills/`, and `bootstrap`
+  (`true` by default) to turn the session bootstrap off.
 
 ### Rank precedence
 
@@ -176,8 +194,8 @@ detail reader, so a locale that resolves to the wrong document fails the check.
 - The bundle declares `engines.dsh` and no peer dependencies, so the harness
   plugin compatibility gate checks that one range and nothing else: a DSH
   release outside `^0.3.0-rc.2` skips the whole bundle. Nothing version-checks
-  the skill-provider interface it uses at run time, so after a DSH upgrade
-  re-run the compatibility check:
+  the skill-provider and system-prompt interfaces it uses at run time, so after
+  a DSH upgrade re-run the compatibility check:
 
   ```sh
   pnpm run compat
@@ -187,7 +205,10 @@ detail reader, so a locale that resolves to the wrong document fails the check.
 
   A machine with no DSH SDK to compare against reports the check as unchecked and
   exits 0; pass an explicit directory or `--require` to make a missing SDK an
-  error instead.
+  error instead. Besides the skill-provider contract, the check mounts the
+  plugin, reads the 15 skills back through the real `SkillRegistry`, and asserts
+  that `ctx.systemPrompt.section()` registers the `superpowers:bootstrap`
+  section and withdraws it for a dispatched subagent session.
 
 ## Development
 
@@ -201,7 +222,8 @@ pnpm install         # devDependencies: TypeScript and Node types
 pnpm run build       # tsc -p tsconfig.json -> lib/
 pnpm run typecheck   # tsc -p tsconfig.check.json: src, scripts, and test, no emit
 pnpm run test        # node --test "test/**/*.test.ts"
-pnpm run verify      # check the skill tree: frontmatter, references, names
+pnpm run verify      # check the skill tree: frontmatter, references, names,
+                     # the 20,000-byte SKILL.md ceiling, and shipped dev files
 pnpm run invariants  # validate the generated skills/ tree against the DSH rules
 pnpm run compat      # check the plugin against the installed DSH SDK
 pnpm run sync        # rebuild skills/ from the upstream checkout

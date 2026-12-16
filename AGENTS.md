@@ -56,7 +56,7 @@ pnpm install         # install devDependencies (TypeScript and Node types)
 pnpm run build       # tsc -p tsconfig.json -> lib/
 pnpm run typecheck   # tsc -p tsconfig.check.json: src, scripts, and test, no emit
 pnpm run test        # node --test "test/**/*.test.ts"
-pnpm run verify      # check the skill tree: frontmatter, references, names
+pnpm run verify      # skill tree: frontmatter, references, names, size ceiling
 pnpm run invariants  # validate the generated skills/ tree against the DSH rules
 pnpm run compat      # check the plugin against the installed DSH SDK
 pnpm run sync        # replay the upstream sync (rewrites skills/)

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "DSH Superpowers",
-    "description": "把 15 个 obra/superpowers 技能注册到每个会话的技能目录中，涵盖测试驱动开发、调试、规划与协作；这些技能通过 skill 工具加载，入口技能是 using-superpowers。安装后需要重启 profile，包内技能为只读，且优先级低于你自己的项目级与用户级技能，因此你自己写的同名技能仍然优先。",
+    "description": "把 15 个 obra/superpowers 技能注册到每个会话的技能目录中，涵盖测试驱动开发、调试、规划、代码审查与协作；这些技能通过 skill 工具加载，入口技能是 using-superpowers。每个顶层会话都在系统提示词中带上 using-superpowers 引导，这正是技能能够自动触发的原因；子代理会话会跳过它，bundle 行的 bootstrap 配置可以将其关闭。安装后需要重启 profile，包内技能为只读，且优先级低于你自己的项目级与用户级技能，因此你自己写的同名技能仍然优先。",
     "detail": "docs/DETAIL.zh.md"
   }
 }
