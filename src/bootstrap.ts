@@ -1,0 +1,162 @@
+/**
+ * The session bootstrap: the DeepSeek Harness counterpart of upstream's
+ * `SessionStart` hook.
+ *
+ * Upstream superpowers injects the full `using-superpowers` skill into the
+ * model context at the start of every session (`hooks/session-start`), because
+ * the rule that skill carries - invoke a relevant skill before acting - only
+ * shapes behaviour while it is always present. The upstream porting guide calls
+ * that injection the whole integration and "the one non-negotiable capability".
+ *
+ * DSH has no shell hooks, so the supported equivalent is a system-prompt
+ * section: the text is admitted into the session log as a system message and
+ * re-rendered from it on resume, which is what makes the bootstrap durable
+ * rather than a per-turn reminder. Sections whose provider returns empty text
+ * are withdrawn, which is how a subagent session skips the bootstrap: upstream
+ * skips it too, so a worker does not restart the controller workflow its parent
+ * already authorized.
+ *
+ * @module dsh-superpowers/bootstrap
+ */
+
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { parseSkillDocument } from './frontmatter.ts'
+import type { AssembleContext, HostLogger, PromptSessionHeader } from './types.ts'
+
+/** The skill whose body becomes the bootstrap, as in upstream's hook. */
+export const BOOTSTRAP_SKILL = 'using-superpowers'
+
+/** Section name; the nearest scope wins a duplicate name. */
+export const BOOTSTRAP_SECTION_NAME = 'superpowers:bootstrap'
+
+/**
+ * Placement: after the deployment persona prefix (0) and before the harness's
+ * plan and team policy sections (500 and 600), so the "invoke a skill first"
+ * rule is read before any workflow guidance that follows it.
+ */
+export const BOOTSTRAP_ORDER = 100
+
+/** Opening line, shared with the test suite so the injection is recognizable. */
+export const BOOTSTRAP_MARKER = '<EXTREMELY_IMPORTANT>\nYou have superpowers.'
+
+/** Closing tag, mirroring upstream's hook. */
+const BOOTSTRAP_CLOSE = '</EXTREMELY_IMPORTANT>'
+
+/** Intro paragraph: upstream's hook wording, retargeted at DSH's `skill` tool. */
+const BOOTSTRAP_INTRO = [
+  '**Below is the full content of your `using-superpowers` skill - your',
+  'introduction to using skills. It is ALREADY LOADED - you are currently',
+  'following it. Do NOT call the `skill` tool to load `using-superpowers`',
+  "again - that would be redundant. For every other skill, call the `skill`",
+  "tool with the skill's bare name.**"
+].join('\n')
+
+/**
+ * The action vocabulary the skills use, mapped to the tools DSH actually
+ * exposes. Upstream appends the same kind of block to its bootstrap; the full
+ * table lives in the skill's own `references/dsh-tools.md`.
+ */
+const TOOL_MAPPING = [
+  '**DeepSeek Harness tool mapping.** Substitute these for the tool names the',
+  "skills use; `references/dsh-tools.md`, inside this skill's own directory,",
+  'carries the full table.',
+  '',
+  '- Run a command -> `pwsh` on Windows, `bash` on POSIX. Long-running work:',
+  '  `run_in_background: true`, then `job_output` / `job_list` / `job_kill`.',
+  '- Read, create, or edit a file -> `read`, `write`, `edit`; find files ->',
+  '  `glob`; search contents -> `grep`.',
+  '- Track work -> `todo_write` (each call replaces the whole list).',
+  '- Dispatch a subagent -> `subagent` (fresh context) or `subagent_fork`',
+  '  (inherits this conversation); continue it with `send_message`.',
+  '- Ask your human partner -> `ask_user_question`; web -> `web_search` /',
+  '  `web_fetch`; images -> `read_image`.',
+  '- Load any other skill -> the `skill` tool, by bare name (`brainstorming`,',
+  '  `writing-plans`, ...).',
+  '- There are no hooks and no `CLAUDE.md` auto-loading: durable instructions',
+  '  live in `AGENTS.md`, and the user\'s own skills in `$DSH_HOME/skills/`.'
+].join('\n')
+
+/**
+ * Whether a session is one this bootstrap must not reach.
+ * @param header - the session header an assembly context carries, when any.
+ * @returns true for a dispatched subagent session, false for a top-level one.
+ */
+export function isSubagentSession(header: PromptSessionHeader | undefined): boolean {
+  if (header === undefined) return false
+  if (header.parentSession !== undefined) return true
+  return typeof header.delegationDepth === 'number' && header.delegationDepth > 0
+}
+
+/**
+ * Wrap a skill body the way DSH's bootstrap section carries it.
+ * @param body - the `using-superpowers` body, frontmatter already stripped.
+ * @returns the complete system-prompt section text.
+ */
+export function composeBootstrap(body: string): string {
+  return [
+    BOOTSTRAP_MARKER,
+    '',
+    BOOTSTRAP_INTRO,
+    '',
+    body.trim(),
+    '',
+    TOOL_MAPPING,
+    '',
+    BOOTSTRAP_CLOSE,
+    ''
+  ].join('\n')
+}
+
+/** Where the bootstrap skill lives and where diagnostics go. */
+export interface BootstrapOptions {
+  /** Directory that holds the skill folders. */
+  readonly root: string
+  /** Optional sink for the read failure diagnostic. */
+  readonly logger?: HostLogger | undefined
+}
+
+/**
+ * Build the section's text provider.
+ *
+ * The body is read once per registration and cached, because the provider runs
+ * for every assembly. A missing or invalid skill file withdraws the section
+ * (empty text) and is reported once through the logger instead of failing the
+ * plugin, so a packaging mistake cannot stop a profile from loading.
+ *
+ * @param options - skill root and optional logger.
+ * @returns a provider that yields the bootstrap for top-level sessions only.
+ */
+export function createBootstrapText(
+  options: BootstrapOptions,
+): (context: AssembleContext) => string {
+  let loaded = false
+  let cached = ''
+
+  const load = (): string => {
+    if (loaded) return cached
+    loaded = true
+    const path = join(options.root, BOOTSTRAP_SKILL, 'SKILL.md')
+    let text: string
+    try {
+      text = readFileSync(path, 'utf8')
+    } catch {
+      options.logger?.warn(
+        `dsh-superpowers: cannot read ${path}; the session bootstrap was not registered`,
+      )
+      return cached
+    }
+    const parsed = parseSkillDocument(text)
+    if (!parsed.ok) {
+      options.logger?.warn(
+        `dsh-superpowers: ${path} is invalid (${parsed.reason}); the session bootstrap was not registered`,
+      )
+      return cached
+    }
+    cached = composeBootstrap(parsed.body)
+    return cached
+  }
+
+  return (context) => (isSubagentSession(context.session?.header) ? '' : load())
+}

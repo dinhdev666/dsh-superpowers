@@ -2,6 +2,14 @@
 
 Testing different documentation variants to find what actually makes agents discover and use skills under pressure.
 
+> **DeepSeek Harness note.** DSH does not auto-load `CLAUDE.md`; durable
+> project instructions live in `AGENTS.md` (`~/.dsh/AGENTS.md` at user
+> level). Read every "CLAUDE.md" reference below as `AGENTS.md`. The
+> scenario paths already point at `$DSH_HOME/skills/`, the DSH user skill
+> root. The scenarios themselves are unchanged: they test whether
+> documentation makes an agent discover a skill under pressure, not which
+> path ships it.
+
 ## Test Scenarios
 
 ### Scenario 1: Time Pressure + Confidence

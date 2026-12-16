@@ -154,6 +154,27 @@ docs/pnpm-migration
 
 Keep one logical change per branch and per pull request.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs two jobs on every push and pull request:
+
+- **Commit messages** checks every commit the push or pull request adds against
+  the rules above, so a commit that predates a rule is not re-litigated. Run the
+  same check locally with an explicit range, or audit the whole history (older
+  commits may predate the body-wrapping rule):
+
+  ```sh
+  node scripts/check-commit-messages.ts HEAD~3..HEAD
+  node scripts/check-commit-messages.ts --all
+  ```
+
+- **Project check** runs `pnpm run check`. The runner has no DSH installation,
+  so `pnpm run compat` reports the plugin as unchecked (`SKIPPED`) and exits 0;
+  treat that job as covering everything except the SDK contract, which only a
+  machine with DSH installed can verify.
+
+Both jobs must pass before a change is merged, and `main` requires them.
+
 ## Before opening a pull request
 
 1. Run `pnpm run check`. It type checks `src/`, `scripts/`, and `test/`, rebuilds

@@ -14,6 +14,25 @@ BEFORE acting:
 - The catalog lists every available skill with its `whenToUse` guidance.
   Superpowers skills are discoverable under their bare names (`brainstorming`,
   `writing-plans`, `systematic-debugging`, ...).
+- A user can also invoke a user-invocable skill directly by typing its bare
+  name as a slash command (`/brainstorming`), which the harness expands into
+  the same `<skill_content>` framing without a model turn.
+
+## The session bootstrap (you are in it)
+
+Upstream superpowers injects `using-superpowers` at session start with a
+`SessionStart` hook; DSH has no shell hooks, so this bundle does the same thing
+through a system-prompt section named `superpowers:bootstrap`. Every top-level
+session therefore starts with the full `using-superpowers` body already loaded:
+
+- Do not call the `skill` tool for `using-superpowers`; it is already in
+  context and is marked that way.
+- A session dispatched through `subagent` / `subagent_fork` does **not** carry
+  the bootstrap, deliberately: a worker must not restart the design or approval
+  cycle its parent already authorized. Workers still see every skill in the
+  catalog.
+- The bundle row's config accepts `bootstrap: false` to turn the injection off
+  for a profile; the skills stay in the catalog either way.
 
 There is no `CLAUDE.md` auto-loading on DSH. Put durable project instructions
 in `AGENTS.md` (or the session's system prompt), and load skills explicitly.
@@ -32,7 +51,7 @@ project-level one.
 | `AskUserQuestion` | `ask_user_question` | Questions return stable ids echoed in answers. |
 | `WebSearch` / `WebFetch` | `web_search` / `web_fetch` | Search returns a summary plus source URLs. |
 | `LS` (file list) | `glob` + `read` | There is no dedicated `ls` tool. |
-| Hooks (PreToolUse etc.) | None | DSH has no hook system. Enforce workflows through skills themselves. |
+| Hooks (PreToolUse etc.) | None | DSH has no shell-hook runner. The bundle's own `SessionStart` equivalent is the `superpowers:bootstrap` system-prompt section; other workflows are enforced by the skills themselves. |
 | `/commands` slash commands | `dsh` CLI + `command-*` plugins | Slash-command UI lives in the web surface. |
 | Plan mode | `exit_plan_mode` | Present the plan; on approval leave plan mode and execute. |
 | `ReadImage` | `read_image` | PNG/JPEG/WebP/GIF only. |
@@ -77,11 +96,17 @@ execution helpers resolve the repository from the *current directory* (via
 - A brand-new project with no commits yet needs `git init` plus a first commit
   before `task-start`/`task-brief` can work.
 
-On Windows, `bash` means Git for Windows (Git Bash). If `bash` is not on
-`PATH`, the bash-only helpers are unavailable; say so instead of inventing an
-equivalent, and use the Node helper (`node scripts/server.cjs`) where one
-exists. These helpers print paths PowerShell can open (they convert through
-`cygpath -m` where it exists, so you get `C:/Users/...` rather than `/c/Users/...`).
+On Windows, `bash` means Git for Windows (Git Bash). Having *a* `bash` on
+`PATH` is not enough: the WSL stub at `C:\Windows\System32\bash.exe` fails with
+`execvpe(/bin/bash) failed` when no WSL distribution is installed. Confirm the
+shell before relying on it — `bash -c 'echo ok'` must print `ok` — otherwise
+call Git Bash explicitly (typically
+`& 'C:\Program Files\Git\bin\bash.exe' scripts/task-brief PLAN N`) or, where a
+Node helper exists, prefer it (`node scripts/server.cjs`,
+`node scripts/render-graphs.js`). When neither works, say the helper is
+unavailable on this host instead of inventing an equivalent. These helpers print
+paths PowerShell can open (they convert through `cygpath -m` where it exists, so
+you get `C:/Users/...` rather than `/c/Users/...`).
 
 Set `$DSH_HOME` (default `~/.dsh`) for user-level paths; skills that mention
 `~/.claude/...` on Claude Code mean `$DSH_HOME/skills/...` here.

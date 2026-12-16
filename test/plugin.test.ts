@@ -2,11 +2,14 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { apply, packagedSkillsDir, PACKAGED_SKILL_RANK } from '../src/index.ts'
+import { BOOTSTRAP_ORDER, BOOTSTRAP_SECTION_NAME } from '../src/bootstrap.ts'
 import type {
   PluginContext,
+  PromptSection,
   SkillProvider,
   SkillProviderControl,
   SkillProviderRegistry,
+  SystemPromptRegistry,
 } from '../src/types.ts'
 
 import { listCandidates } from './helpers.ts'
@@ -28,6 +31,21 @@ function fakeRegistry(): FakeRegistry {
     },
   }
   return registry
+}
+
+interface FakeSystemPrompt extends SystemPromptRegistry {
+  sections: PromptSection[]
+}
+
+function fakeSystemPrompt(): FakeSystemPrompt {
+  const sections: PromptSection[] = []
+  return {
+    sections,
+    section(definition: PromptSection) {
+      sections.push(definition)
+      return () => {}
+    },
+  }
 }
 
 describe('plugin apply', () => {
@@ -101,5 +119,33 @@ describe('plugin apply', () => {
     const provider = skills.provider
     assert.ok(provider)
     assert.equal((await listCandidates(provider)).length, 15)
+  })
+
+  it('registers the session bootstrap section by default', () => {
+    const skills = fakeRegistry()
+    const systemPrompt = fakeSystemPrompt()
+    apply({ skills, systemPrompt })
+    assert.equal(systemPrompt.sections.length, 1)
+    const section = systemPrompt.sections[0]
+    assert.equal(section?.name, BOOTSTRAP_SECTION_NAME)
+    assert.equal(section?.order, BOOTSTRAP_ORDER)
+    assert.equal(section?.interpolate, false, 'the skill body must stay literal text')
+    assert.equal(typeof section?.text, 'function')
+    assert.match((section?.text as (context: object) => string)({}), /You have superpowers/)
+  })
+
+  it('skips the bootstrap section when the row disables it', () => {
+    const skills = fakeRegistry()
+    const systemPrompt = fakeSystemPrompt()
+    apply({ skills, systemPrompt }, { bootstrap: false })
+    assert.equal(systemPrompt.sections.length, 0)
+  })
+
+  it('warns instead of failing when the harness has no systemPrompt', () => {
+    const skills = fakeRegistry()
+    const warnings: string[] = []
+    apply({ skills, logger: { warn: (message: string) => warnings.push(message) } })
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0] ?? '', /systemPrompt is unavailable/)
   })
 })

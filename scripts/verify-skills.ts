@@ -17,6 +17,11 @@
  *   3. No upstream `superpowers:` namespace prefix survived the port.
  *   4. Every relative markdown link and every referenced `scripts/...` or
  *      `references/...` path points at a file that ships in this package.
+ *   5. Every `SKILL.md` stays under the size ceiling upstream enforces, so a
+ *      harness that truncates a re-attached skill body cannot cut it in half.
+ *   6. No skill directory ships skill-development material (`CREATION-LOG.md`,
+ *      `test-*.md`), which an agent reading the directory could mistake for
+ *      live instructions.
  *
  * Exits non-zero listing every offender.
  *
@@ -34,6 +39,17 @@ const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 /** A skill body is always `skills/<name>/SKILL.md`, never nested deeper. */
 const SKILL_FILE = /^[^/]+\/SKILL\.md$/
+
+/**
+ * Upstream's `tests/skill-size` ceiling, measured in bytes. DSH keeps a skill
+ * body in the session log rather than re-attaching it after a compaction, but
+ * the same reason applies: content a skill needs only sometimes belongs in
+ * `references/`, which the agent reads fresh at the step that needs it.
+ */
+const SKILL_SIZE_LIMIT = 20000
+
+/** Upstream's `tests/skill-layout` dev material, which must not ship in a skill. */
+const DEV_FILES = /^(?:CREATION-LOG\.md|test-.*\.md)$/
 
 const problems: string[] = []
 const fail = (message: string): void => {
@@ -160,6 +176,24 @@ if (providerLabels.size > 1) {
 const files = await walkFiles(skillsRoot)
 const allPaths = files.map((file) => toPosix(relative(skillsRoot, file)))
 const exists = async (path: string): Promise<boolean> => Boolean(await stat(path).catch(() => null))
+
+// ---- 5 & 6: size ceiling and shipped dev material ----------------------------
+
+for (const file of files) {
+  const rel = toPosix(relative(skillsRoot, file))
+  const name = basename(file)
+  if (DEV_FILES.test(name)) {
+    fail(`${rel}: skill-development material ships in the installed tree (upstream keeps it under tests/)`)
+  }
+  if (!SKILL_FILE.test(rel)) continue
+  const size = (await stat(file)).size
+  if (size >= SKILL_SIZE_LIMIT) {
+    fail(
+      `${rel} is ${size} bytes, at or over the ${SKILL_SIZE_LIMIT}-byte limit; ` +
+        'move content the skill only needs sometimes into its references/ directory'
+    )
+  }
+}
 
 /** Map every line inside a fence to an empty line so examples are not linted. */
 function blankFences(text: string): string {

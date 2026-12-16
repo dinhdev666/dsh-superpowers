@@ -1,6 +1,8 @@
 /**
  * DSH Superpowers: a DeepSeek Harness bundle that registers the packaged
- * superpowers skills into the host layer of the `ctx.skills` registry.
+ * superpowers skills into the host layer of the `ctx.skills` registry and
+ * admits the `using-superpowers` bootstrap into every top-level session's
+ * system prompt.
  *
  * The row is mounted by `cordis.patch.yml`. Skill bodies live in
  * `../skills/<name>/SKILL.md` inside this package and are located from
@@ -12,15 +14,23 @@ import { createSkillProvider } from './provider.ts';
 import { PACKAGED_SKILL_RANK, type PluginContext } from './types.ts';
 /** The plugin row id and the provider name it registers. */
 export declare const name = "dsh-superpowers";
-/** The registry service this plugin consumes. */
-export declare const inject: readonly ["skills"];
+/** The registry services this plugin consumes. */
+export declare const inject: readonly ["skills", "systemPrompt"];
 /** Options the bundle row may carry. */
 export interface Config {
     /** Override the packaged skill directory. Defaults to `<package>/skills`. */
     skillsDir?: string;
+    /**
+     * Register the session bootstrap section. Defaults to `true`, because the
+     * bootstrap is what makes the skills auto-trigger; `false` leaves the skills
+     * discoverable through the catalog only.
+     */
+    bootstrap?: boolean;
 }
 /**
- * Register the packaged superpowers provider on `ctx.skills`.
+ * Register the packaged superpowers provider on `ctx.skills`, then the session
+ * bootstrap section on `ctx.systemPrompt`.
+ *
  * @param ctx - harness context that carries the skill registry.
  * @param config - optional row config with a skill-directory override.
  */
@@ -33,10 +43,11 @@ export declare function apply(ctx: PluginContext, config?: Config): void;
 export declare function packagedSkillsDir(moduleUrl: string): string;
 export { PACKAGED_SKILL_RANK };
 export { createSkillProvider };
+export { BOOTSTRAP_ORDER, BOOTSTRAP_SECTION_NAME, composeBootstrap } from './bootstrap.ts';
 export type { SkillProvider, SkillCandidate, SkillDefinition } from './types.ts';
 declare const _default: {
     name: string;
-    inject: readonly ["skills"];
+    inject: readonly ["skills", "systemPrompt"];
     apply: typeof apply;
 };
 export default _default;
