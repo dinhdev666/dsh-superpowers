@@ -39,7 +39,10 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.sha }}
+          # A pull_request event checks out a synthetic test-merge commit, whose
+          # own subject is not a conventional message; check the branch's real
+          # head instead and leave `github.sha` for every other event.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           BEFORE_SHA: ${{ github.event.before }}
         run: node scripts/check-commit-messages.ts --ci
 
