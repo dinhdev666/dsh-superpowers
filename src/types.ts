@@ -116,10 +116,62 @@ export interface HostLogger {
 }
 
 /**
+ * The part of a Session an assembly context carries that this plugin reads.
+ * Transcribed from `@deepseek-ai/dsh-session`; only the two header fields that
+ * identify a dispatched subagent session are part of this contract.
+ */
+export interface PromptSession {
+  readonly header: PromptSessionHeader
+}
+
+/** Session header fields that mark a session as dispatched work. */
+export interface PromptSessionHeader {
+  /** Present on a session created by `subagent` / `subagent_fork`. */
+  readonly parentSession?: unknown
+  /** 1 for a dispatched child session, absent for a top-level one. */
+  readonly delegationDepth?: number
+}
+
+/** Context handed to every prompt provider for one assembly. */
+export interface AssembleContext {
+  /** Session receiving the assembly; absent for a registry-only read. */
+  readonly session?: PromptSession
+  readonly scope?: object
+  readonly signal?: AbortSignal
+}
+
+/**
+ * One contributed section of the system prompt, transcribed from
+ * `@deepseek-ai/dsh-system-prompt`. Empty (or whitespace-only) text withdraws
+ * the section's instructions for that assembly.
+ */
+export interface PromptSection {
+  /** Logical source name; the nearest scope and latest registration win. */
+  readonly name: string
+  /** Sections are concatenated in ascending order. */
+  readonly order: number
+  /** Static text, or a provider evaluated for each assembly. */
+  readonly text: string | ((context: AssembleContext) => string)
+  /** Whether to interpolate `{{variable}}` references. Defaults to true. */
+  readonly interpolate?: boolean
+  readonly complete?: boolean
+  readonly replacement?: string
+  readonly retirement?: string
+}
+
+/** The prompt registry surface this plugin registers the bootstrap into. */
+export interface SystemPromptRegistry {
+  section(section: PromptSection): () => void
+}
+
+/**
  * The Cordis context this plugin consumes. A real harness context carries many
- * more services; only these two are part of this plugin's contract.
+ * more services; only these are part of this plugin's contract. `systemPrompt`
+ * is optional here so a host that provides only the skill registry still loads
+ * the bundled skills instead of failing outright.
  */
 export interface PluginContext {
   readonly skills: SkillProviderRegistry
+  readonly systemPrompt?: SystemPromptRegistry
   readonly logger?: HostLogger
 }
