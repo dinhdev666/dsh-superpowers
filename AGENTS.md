@@ -115,6 +115,9 @@ connection at runtime, and the plugin has no runtime dependencies.
   change lands through a pull request whose two required checks are green:
   "Commit messages" and "Project check". Both are described in
   [CONTRIBUTING.md](CONTRIBUTING.md).
+- When `package.json` `description` or `keywords` changes, update the GitHub
+  repository description and topics from them in the same change;
+  [CONTRIBUTING.md](CONTRIBUTING.md) has the commands.
 - Never force-push shared branches.
 
 ## Code conventions
