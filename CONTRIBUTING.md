@@ -186,6 +186,11 @@ node -e "const p=require('./package.json');process.stdout.write(JSON.stringify({
 lands through a pull request, and both checks above must be green (and the branch
 up to date enough for them to run) before it can merge.
 
+The merge commit is a commit too, so its message must satisfy the same rules:
+give `gh pr merge` a conventional `--subject`, and wrap the `--body` yourself,
+because the command passes the text through unchanged and a long line fails the
+Commit messages check on the merge itself.
+
 Before you open one:
 
 1. Run `pnpm run check`. It type checks `src/`, `scripts/`, and `test/`, rebuilds
