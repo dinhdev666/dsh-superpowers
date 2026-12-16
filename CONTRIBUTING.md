@@ -166,6 +166,20 @@ Keep one logical change per branch and per pull request.
   treat that job as covering everything except the SDK contract, which only a
   machine with DSH installed can verify.
 
+## Repository metadata
+
+`package.json` is the source of truth for the metadata GitHub shows. Its
+`description` is the repository description, and its `keywords` are the
+repository topics; GitHub keeps the topics as a set and chooses their display
+order, so compare them as sets. After changing either field, push both with:
+
+```sh
+slug=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+gh repo edit "$slug" --description "$(node -p "require('./package.json').description")"
+node -e "const p=require('./package.json');process.stdout.write(JSON.stringify({names:p.keywords}))" \
+  | gh api --method PUT "repos/$slug/topics" --input -
+```
+
 ## Pull requests
 
 `main` is protected. A direct push is rejected with `GH006`, so every change
