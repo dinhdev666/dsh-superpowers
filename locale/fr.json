@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "DSH Superpowers",
-    "description": "Enregistre 15 skills d'obra/superpowers pour le développement piloté par les tests, le débogage, la planification, la revue de code et la collaboration dans le catalogue de skills de chaque session, où ils se chargent via l'outil skill, avec using-superpowers comme point d'entrée. Chaque session de premier niveau démarre avec le bootstrap using-superpowers dans son prompt système, ce qui déclenche automatiquement les skills ; les sessions de sous-agent l'ignorent, et la clé bootstrap de la ligne du bundle peut le désactiver. L'installation nécessite un redémarrage du profil, les skills embarqués sont en lecture seule et ont une priorité inférieure à vos propres skills de projet et d'utilisateur : un skill du même nom que vous écrivez l'emporte toujours.",
+    "description": "Bundle DeepSeek Harness pour un travail logiciel discipliné : il fournit l'ensemble de skills d'obra/superpowers pour le développement piloté par les tests, le débogage, la planification, la revue de code et la collaboration sous forme de catalogue au niveau de l'hôte, chargé via l'outil skill avec using-superpowers comme point d'entrée ; chaque session de premier niveau démarre avec le bootstrap using-superpowers dans son prompt système. Ce projet y ajoute ses propres skills et des capacités DSH. L'installation nécessite un redémarrage du profil, les skills embarqués sont en lecture seule et ont une priorité inférieure à vos propres skills de projet et d'utilisateur : un skill du même nom que vous écrivez l'emporte toujours.",
     "detail": "docs/DETAIL.fr.md"
   }
 }

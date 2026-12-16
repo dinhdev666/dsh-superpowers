@@ -1,10 +1,17 @@
 # DSH Superpowers
 
-Superpowers for the **DeepSeek Harness** (DSH): a plugin bundle that registers
-15 skills ported from [obra/superpowers](https://github.com/obra/superpowers)
-v7.1.0 - test-driven development, systematic debugging, planning, code review,
-and collaboration patterns - as a **host-level skill provider**, and admits the
-`using-superpowers` bootstrap into every top-level session.
+A **DeepSeek Harness** (DSH) plugin bundle for disciplined software work. It
+ships the [obra/superpowers](https://github.com/obra/superpowers) v7.1.0 skill
+set - test-driven development, systematic debugging, planning, code review, and
+collaboration patterns - as a **host-level skill provider**, admits the
+`using-superpowers` bootstrap into every top-level session, and is the home of
+this project's own DSH skills and capabilities.
+
+The skill text shared with upstream is synced from that checkout. Everything
+else - the catalog this bundle publishes, the DSH wording those skills carry, the
+bootstrap, the row config, and any first-party skill - belongs to this project
+and is added here directly; [First-party work](#first-party-work) says where each
+kind of change goes.
 
 Installing the bundle puts every skill into the skill catalog of each session in
 that profile, so any agent can load one with the `skill` tool.
@@ -20,6 +27,7 @@ auto-trigger.
 - [How it works](#how-it-works)
 - [Compatibility](#compatibility)
 - [Development](#development)
+- [First-party work](#first-party-work)
 - [Upstream sync](#upstream-sync)
 - [Adding your own skill](#adding-your-own-skill)
 - [License and attribution](#license-and-attribution)
@@ -73,12 +81,15 @@ After restarting the profile, the bundle layer must be composed:
 dsh --profile desktop --dump-config
 ```
 
-A `dsh-superpowers` row must be present. The 15 skills then appear in the agent
+A `dsh-superpowers` row must be present. The packaged skills then appear in the agent
 skill catalog and load with the `skill` tool, and a new top-level session starts
 with the `using-superpowers` bootstrap already in its system prompt (a session
 dispatched through `subagent` deliberately does not).
 
 ## Skills
+
+The skills that come with the synced upstream release. A first-party skill this
+package adds (see [First-party work](#first-party-work)) joins the same catalog.
 
 | Skill | Purpose |
 | --- | --- |
@@ -206,7 +217,7 @@ detail reader, so a locale that resolves to the wrong document fails the check.
   A machine with no DSH SDK to compare against reports the check as unchecked and
   exits 0; pass an explicit directory or `--require` to make a missing SDK an
   error instead. Besides the skill-provider contract, the check mounts the
-  plugin, reads the 15 skills back through the real `SkillRegistry`, and asserts
+  plugin, reads the packaged skills back through the real `SkillRegistry`, and asserts
   that `ctx.systemPrompt.section()` registers the `superpowers:bootstrap`
   section and withdraws it for a dispatched subagent session.
 
@@ -243,15 +254,38 @@ requires of `src/` as well. Node 24 or newer is required to run them, because
 type stripping is what makes them executable without a build step; the shipped
 `lib/` output runs on older Node.
 
+## First-party work
+
+This bundle is its own project, not a mirror of upstream. Upstream is one input:
+the skill set under `skills/` that is derived from the synced release. Add
+first-party work where it belongs, and `pnpm run check` covers it:
+
+- **A skill of this package** - `port/overrides/<kebab-name>/` with a `SKILL.md`
+  whose frontmatter carries `name` and `description`, under a name upstream does
+  not ship. The sync replays that directory into `skills/`, and `--check` accepts
+  it as a first-party skill directory. Do not add it to `skills/` itself: that
+  tree is regenerated and the file would be lost.
+- **A DSH rewrite of an upstream skill** - the `TRANSFORMS` list in
+  `scripts/sync-from-upstream.ts`, so the rewrite stays asserted against the
+  upstream text.
+- **Provider or prompt behaviour, row config, tooling** - `src/` (then
+  `pnpm run build`, which updates the committed `lib/`), `scripts/`, and their
+  tests in `test/`.
+- **User-facing copy** - `locale/`, `docs/`, `README.md`, and `CONTRIBUTING.md`.
+
+A sync replaces the upstream-derived part of the tree only; a first-party skill
+survives it because it ships from the override layer.
+
 ## Upstream sync
 
-The upstream basis is recorded in `package.json` as
-`dsh.superpowersUpstream` (`v7.1.0`). Nothing fetches upstream at install time
-or at runtime. The generated tree holds 15 skills in 75 files.
+The synced release is recorded in `package.json` as `dsh.superpowersUpstream`
+(`v7.1.0`). Nothing fetches upstream at install time or at runtime. The generated
+tree holds the upstream skill set - 15 skills in 75 files today - plus any
+first-party skill the override layer adds.
 
 `skills/` is **generated output** - do not hand-edit it. The sync script
 `scripts/sync-from-upstream.ts` rebuilds the tree from an upstream checkout and
-replays every DSH adaptation:
+replays this package's DSH layer:
 
 ```sh
 node scripts/sync-from-upstream.ts [upstream-dir] [--out <dir>]
@@ -262,18 +296,20 @@ node scripts/sync-from-upstream.ts --check [--out <dir>]
   rebuilds `skills/` from that checkout.
 - `--out <dir>` reads or writes a different skill tree instead of `skills/`,
   which is how a sync is inspected without touching the shipped tree.
-- `--check` validates a tree in place and writes nothing: the 15 expected skill
-  directories, a `SKILL.md` in each, none of the per-harness reference files
-  that `dsh-tools.md` replaces, every `port/overrides/**` file present and
+- `--check` validates a tree in place and writes nothing: the expected skill
+  directories (the upstream set plus the first-party ones the override layer
+  adds), a `SKILL.md` in each, none of the per-harness reference files that
+  `dsh-tools.md` replaces, every `port/overrides/**` file present and
   byte-identical, no surviving `superpowers:` namespace prefix or another
   harness's home path, every helper invocation naming its interpreter, and every
   DSH adaptation still visible.
 
-`port/overrides/**` are DSH-only files copied over the synced tree on every run -
-today `using-superpowers/references/dsh-tools.md`, which replaces the per-harness
-reference files upstream ships for Claude Code, Codex, Gemini, Pi, Antigravity,
-Hermes, and Muse. The run is asserted, not best-effort: an upstream
-anchor that no longer matches aborts the sync instead of dropping the rewrite.
+`port/overrides/**` is the DSH-only layer copied over the synced tree on every
+run. It holds `using-superpowers/references/dsh-tools.md`, which replaces the
+per-harness reference files upstream ships for Claude Code, Codex, Gemini, Pi,
+Antigravity, Hermes, and Muse, and it is also where a first-party skill lives. The
+run is asserted, not best-effort: an upstream anchor that no longer matches
+aborts the sync instead of dropping the rewrite.
 
 To take a newer upstream release:
 
@@ -287,6 +323,9 @@ To take a newer upstream release:
 
 ## Adding your own skill
 
+This section is about *your* skills, in your own profile. To ship a skill *with
+this bundle*, see [First-party work](#first-party-work).
+
 The provider discovers any `skills/<kebab-name>/SKILL.md` in the package whose
 frontmatter carries `name` and `description`. Adding a file there is not durable,
 though: `skills/` is regenerated by the sync, so a skill dropped into it is
@@ -295,13 +334,14 @@ deleted on the next run. Put your own skills in one of these places instead:
 - `$DSH_HOME/skills/` (user level) or your project's `.dsh/skills/` /
   `.agents/skills/` - the harness discovers them itself, and they outrank this
   package's copies;
-- or `port/overrides/<kebab-name>/`, which the sync replays into the generated
-  tree, when the skill belongs to this package.
+- or `port/overrides/<kebab-name>/` when the skill belongs to this package, which
+  is the route [First-party work](#first-party-work) describes.
 
 ## License and attribution
 
 MIT. Copyright (c) 2026 Phạm Văn Định.
 
-Skill content is adapted from
+This project is independent of, and not affiliated with, obra/superpowers. The
+skill text shared with upstream is adapted from
 [obra/superpowers](https://github.com/obra/superpowers) (MIT), copyright Jesse
 Vincent and contributors.

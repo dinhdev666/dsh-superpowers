@@ -2,7 +2,7 @@
 
 Browser-based visual brainstorming companion for showing mockups, diagrams, and options.
 
-## Platform notes (DeepSeek Harness port)
+## Platform notes (DeepSeek Harness)
 
 The companion server is `scripts/server.cjs` - plain Node.js, so it runs
 anywhere Node runs, including Windows. The `start-server.sh` /

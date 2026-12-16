@@ -46,6 +46,12 @@ These are not style preferences; the checks in `pnpm run check` depend on them.
 - **`skills/` is generated.** Never hand-edit the tree. A durable change goes in
   `scripts/sync-from-upstream.ts` (the rewrites) or in `port/overrides/` (files
   copied over the synced tree). The next sync deletes anything else you add.
+- **This package is its own project.** Upstream supplies the shared skill text,
+  not the project's scope. First-party work is expected and welcome: a skill of
+  this package ships from `port/overrides/<kebab-name>/` under a name upstream
+  does not use, and provider, prompt, config, tooling, locale, and documentation
+  changes are added where they belong. Only the upstream-derived part of the tree
+  is regenerated.
 - **`refers/` is never committed.** It holds third-party reference material and
   is listed in `.gitignore`.
 - **`lib/` must match `src/`.** Run `pnpm run build` after touching `src/`, and
