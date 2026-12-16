@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Sync `skills/` from an obra/superpowers checkout, re-applying this port's DSH
- * adaptations.
+ * Sync the upstream-derived part of `skills/` from an obra/superpowers checkout,
+ * re-applying this package's DSH layer.
  *
  * Usage:
  *   node scripts/sync-from-upstream.ts [upstream-dir] [--out <dir>]
@@ -12,23 +12,27 @@
  * `skills/`. `--check` writes nothing: it re-validates the tree on disk against
  * the DSH invariants below.
  *
- * The upstream skills are the source of truth for what a skill says. This
- * package is a port, so it ships a small, explicit, asserted set of deltas:
+ * Upstream is the source of truth for the skills it ships, not for this project.
+ * The package owns the catalog it publishes, the DSH wording those skills carry,
+ * and any skill of its own; this script only decides how the upstream-derived
+ * part of the tree is rebuilt:
  *
- *   1. `port/overrides/**` are DSH-only files copied over the synced tree
+ *   1. Every upstream skill body is copied, then `port/overrides/**` is replayed
+ *      over the result. That layer carries this package's DSH-only files
  *      (currently `using-superpowers/references/dsh-tools.md`, which replaces
  *      the per-harness reference files upstream ships for Claude Code, Codex,
- *      Gemini, Pi, Antigravity, Hermes and Muse).
+ *      Gemini, Pi, Antigravity, Hermes and Muse) and any first-party skill, a
+ *      directory whose name upstream does not use.
  *   2. The transforms below rewrite upstream text that names another harness,
  *      another harness's home directory, or a bare script path.
  *   3. Every remaining `superpowers:` namespace prefix is stripped: the DSH
  *      skill registry addresses skills by bare name.
  *
- * A missing anchor fails the run loudly: upstream rewrote text this port depends
- * on, so a human must decide what the DSH wording becomes. Upstream is free to
- * adopt an adaptation itself, so a transform whose anchor is gone while its
- * replacement is already in place counts as satisfied rather than as a dropped
- * adaptation.
+ * A missing anchor fails the run loudly: upstream rewrote text this package
+ * depends on, so a human must decide what the DSH wording becomes. Upstream is
+ * free to adopt an adaptation itself, so a transform whose anchor is gone while
+ * its replacement is already in place counts as satisfied rather than as a
+ * dropped adaptation.
  *
  * @module scripts/sync-from-upstream
  */
@@ -42,6 +46,11 @@ const destSkills = join(packageRoot, 'skills')
 const overridesRoot = join(packageRoot, 'port', 'overrides')
 const defaultUpstream = join(packageRoot, 'refers', 'superpowers')
 
+/**
+ * The skill directories upstream ships. A directory in the generated tree that
+ * is not on this list comes from the override layer, so it belongs to this
+ * package rather than to upstream.
+ */
 const UPSTREAM_SKILLS = [
   'brainstorming',
   'diagnosing-superpowers',
@@ -60,7 +69,7 @@ const UPSTREAM_SKILLS = [
   'writing-skills'
 ]
 
-/** Per-harness reference files upstream ships that this port replaces with dsh-tools.md. */
+/** Per-harness reference files upstream ships that this package replaces with dsh-tools.md. */
 const SKIP = [
   'using-superpowers/references/antigravity-tools.md',
   'using-superpowers/references/claude-code-tools.md',
@@ -73,7 +82,7 @@ const SKIP = [
 
 const DSH_HOME = '$DSH_HOME'
 
-/** Home directories other harnesses document, which must not survive the port. */
+/** Home directories other harnesses document, which must not survive the sync. */
 const LEGACY_PATHS = ['~/.claude/skills/', '~/.superpowers/']
 
 /** Helpers the skills invoke; they need an interpreter because Windows has no Unix exec bit. */
@@ -121,7 +130,8 @@ const TRANSFORMS: Transform[] = [
       '- Muse: `references/muse-tools.md`'
     ].join('\n'),
     replace: [
-      'This package is the DeepSeek Harness port. Its platform reference is',
+      'This package is the DeepSeek Harness home of these skills. Its platform',
+      'reference is',
       '`references/dsh-tools.md`: the Claude-Code \u2192 DSH tool mapping plus the',
       'DSH-specific mechanisms these skills rely on (`skill`, `subagent` /',
       '`subagent_fork`, `workflow`, `goal`, and the Windows `pwsh` notes).',
@@ -149,7 +159,7 @@ const TRANSFORMS: Transform[] = [
     replace: [
       'Browser-based visual brainstorming companion for showing mockups, diagrams, and options.',
       '',
-      '## Platform notes (DeepSeek Harness port)',
+      '## Platform notes (DeepSeek Harness)',
       '',
       'The companion server is `scripts/server.cjs` - plain Node.js, so it runs',
       'anywhere Node runs, including Windows. The `start-server.sh` /',
@@ -254,7 +264,7 @@ const TRANSFORMS: Transform[] = [
       'one. See [dsh-tools.md](../using-superpowers/references/dsh-tools.md) for the full mechanism.'
   },
   // NOTE: up to v7.0.0 `subagent-driven-development/SKILL.md` carried a hook
-  // dialogue naming `~/.config/superpowers/hooks/`, which this port rewrote to
+  // dialogue naming `~/.config/superpowers/hooks/`, which this package rewrote to
   // the DSH home. v7.0.1 removed that example when it moved its long sections
   // into `references/`, so the transform is gone rather than retargeted.
   {
@@ -441,6 +451,20 @@ const dest = outArg === undefined ? destSkills : resolve(outArg)
 
 // ---- check mode --------------------------------------------------------------
 
+/**
+ * Skill directories the override layer adds: an override directory whose name
+ * no upstream skill uses is a first-party skill, and the checker must expect it.
+ * @returns the first-party skill directory names, sorted.
+ */
+async function firstPartySkillDirs(): Promise<string[]> {
+  const entries = await readdir(overridesRoot, { withFileTypes: true })
+  return entries
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .filter((name) => !UPSTREAM_SKILLS.includes(name))
+    .sort()
+}
+
 async function checkTree(root: string): Promise<void> {
   const problems: string[] = []
   const bad = (message: string): void => {
@@ -456,14 +480,15 @@ async function checkTree(root: string): Promise<void> {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort()
-  const expectedDirs = [...UPSTREAM_SKILLS].sort()
+  const firstParty = await firstPartySkillDirs()
+  const expectedDirs = [...UPSTREAM_SKILLS, ...firstParty].sort()
   if (topDirs.join('\n') !== expectedDirs.join('\n')) {
-    const added = topDirs.filter((name) => !UPSTREAM_SKILLS.includes(name))
-    const removed = UPSTREAM_SKILLS.filter((name) => !topDirs.includes(name))
+    const added = topDirs.filter((name) => !expectedDirs.includes(name))
+    const removed = expectedDirs.filter((name) => !topDirs.includes(name))
     if (added.length > 0) bad(`unexpected skill directories: ${added.join(', ')}`)
     if (removed.length > 0) bad(`missing skill directories: ${removed.join(', ')}`)
   }
-  for (const name of UPSTREAM_SKILLS) {
+  for (const name of expectedDirs) {
     if (!existsSync(join(root, name, 'SKILL.md'))) bad(`${name}/SKILL.md is missing`)
   }
   for (const rel of SKIP) {
@@ -553,7 +578,8 @@ async function checkTree(root: string): Promise<void> {
     process.exit(1)
   }
   console.log(`sync-from-upstream --check: OK - ${root} satisfies the DSH invariants`)
-  console.log(`  ${UPSTREAM_SKILLS.length} skills, ${files.length} files, ${TRANSFORMS.length} adaptations`)
+  const firstPartyNote = firstParty.length === 0 ? '' : ` (${firstParty.length} first-party)`
+  console.log(`  ${expectedDirs.length} skills${firstPartyNote}, ${files.length} files, ${TRANSFORMS.length} adaptations`)
 }
 
 // ---- sync mode ---------------------------------------------------------------
@@ -599,7 +625,7 @@ async function syncFromUpstream(upstreamRoot: string): Promise<void> {
     )
   }
 
-  // Report the upstream version so the port can record it.
+  // Report the upstream version so the package can record it.
   let upstreamVersion = 'unknown'
   try {
     const manifest = JSON.parse(await readFile(join(upstreamRoot, '.claude-plugin', 'plugin.json'), 'utf8'))
@@ -628,7 +654,7 @@ async function syncFromUpstream(upstreamRoot: string): Promise<void> {
       if (count === 0) {
         // Upstream may have adopted the adaptation itself. That is success only
         // when the replacement is already in place; otherwise upstream reworded
-        // text this port depends on and a human must decide the DSH wording.
+        // text this package depends on and a human must decide the DSH wording.
         if (transform.replace.length === 0 || text.includes(transform.replace)) {
           appliedNames.add(transform.name)
           if (transform.replace.length > 0) adoptedUpstream.add(transform.name)

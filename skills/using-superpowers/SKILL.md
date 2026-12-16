@@ -47,7 +47,8 @@ These thoughts mean STOP—you're rationalizing:
 
 ## Platform Adaptation
 
-This package is the DeepSeek Harness port. Its platform reference is
+This package is the DeepSeek Harness home of these skills. Its platform
+reference is
 `references/dsh-tools.md`: the Claude-Code → DSH tool mapping plus the
 DSH-specific mechanisms these skills rely on (`skill`, `subagent` /
 `subagent_fork`, `workflow`, `goal`, and the Windows `pwsh` notes).

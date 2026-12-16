@@ -1,6 +1,6 @@
 # DeepSeek Harness Tool Reference
 
-This is the DSH platform adaptation for the superpowers skills. Read this file
+This is the DeepSeek Harness platform reference for these skills. Read this file
 when a skill mentions a tool, hook, or mechanism that does not exist on this
 harness — the equivalent lives here.
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readdir } from 'node:fs/promises'
 import { describe, it } from 'node:test'
 
 import { apply, packagedSkillsDir, PACKAGED_SKILL_RANK } from '../src/index.ts'
@@ -13,6 +14,36 @@ import type {
 } from '../src/types.ts'
 
 import { listCandidates } from './helpers.ts'
+
+/**
+ * The skill directories upstream ships. This package also ships skills of its
+ * own, so the assertion below is "every upstream skill is present and the list
+ * matches the tree on disk", never "exactly these names".
+ */
+const UPSTREAM_SKILL_NAMES = [
+  'brainstorming',
+  'diagnosing-superpowers',
+  'dispatching-parallel-agents',
+  'executing-plans',
+  'finishing-a-development-branch',
+  'receiving-code-review',
+  'requesting-code-review',
+  'subagent-driven-development',
+  'systematic-debugging',
+  'test-driven-development',
+  'using-git-worktrees',
+  'using-superpowers',
+  'verification-before-completion',
+  'writing-plans',
+  'writing-skills',
+]
+
+/** The skill directory names the packaged tree actually holds, sorted. */
+async function packagedSkillNames(): Promise<string[]> {
+  const root = packagedSkillsDir(new URL('../src/index.ts', import.meta.url).href)
+  const entries = await readdir(root, { withFileTypes: true })
+  return entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()
+}
 
 interface FakeRegistry extends SkillProviderRegistry {
   provider: SkillProvider | undefined
@@ -56,34 +87,20 @@ describe('plugin apply', () => {
     assert.equal(skills.provider?.name, 'dsh-superpowers')
   })
 
-  it('lists the 15 packaged skills at the packaged rank', async () => {
+  it('lists every packaged skill directory at the packaged rank', async () => {
     const skills = fakeRegistry()
     apply({ skills })
     const provider = skills.provider
     assert.ok(provider)
     const candidates = await listCandidates(provider)
-    assert.equal(candidates.length, 15)
     for (const candidate of candidates) {
       assert.equal(candidate.rank, PACKAGED_SKILL_RANK)
     }
     const names = candidates.map(candidate => candidate.name).sort()
-    assert.deepEqual(names, [
-      'brainstorming',
-      'diagnosing-superpowers',
-      'dispatching-parallel-agents',
-      'executing-plans',
-      'finishing-a-development-branch',
-      'receiving-code-review',
-      'requesting-code-review',
-      'subagent-driven-development',
-      'systematic-debugging',
-      'test-driven-development',
-      'using-git-worktrees',
-      'using-superpowers',
-      'verification-before-completion',
-      'writing-plans',
-      'writing-skills',
-    ])
+    for (const upstream of UPSTREAM_SKILL_NAMES) {
+      assert.ok(names.includes(upstream), `the upstream skill ${upstream} is missing`)
+    }
+    assert.deepEqual(names, await packagedSkillNames())
   })
 
   it('loads every packaged skill body through get()', async () => {
@@ -118,7 +135,10 @@ describe('plugin apply', () => {
     apply({ skills }, { skillsDir: packagedSkillsDir(import.meta.url) })
     const provider = skills.provider
     assert.ok(provider)
-    assert.equal((await listCandidates(provider)).length, 15)
+    assert.deepEqual(
+      (await listCandidates(provider)).map(candidate => candidate.name).sort(),
+      await packagedSkillNames(),
+    )
   })
 
   it('registers the session bootstrap section by default', () => {
