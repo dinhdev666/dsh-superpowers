@@ -4,6 +4,7 @@
  * CONTRIBUTING.md.
  *
  *   node scripts/check-commit-messages.ts <range>   # for example HEAD~3..HEAD
+ *   node scripts/check-commit-messages.ts <commit>  # that one commit only
  *   node scripts/check-commit-messages.ts --all     # every commit reachable from HEAD
  *   node scripts/check-commit-messages.ts --ci      # range from the event environment
  *   node scripts/check-commit-messages.ts           # HEAD~1..HEAD, or HEAD alone
@@ -12,7 +13,8 @@
  * EVENT_NAME, BASE_SHA, HEAD_SHA, and BEFORE_SHA. A `pull_request` event checks
  * BASE_SHA..HEAD_SHA; a `push` event checks BEFORE_SHA..HEAD_SHA, and a branch
  * whose BEFORE_SHA is empty or all zeros (a new branch) checks HEAD_SHA alone;
- * any other event checks HEAD_SHA alone.
+ * any other event checks HEAD_SHA alone. A selection with no `..` is one commit,
+ * not every ancestor of it, which is what `git log <commit>` would walk.
  *
  * Exits 0 with `check-commit-messages: OK - N commit(s)` or 1 listing every
  * offending commit. The message rules live in `validateMessage`, which is pure
@@ -237,35 +239,51 @@ function runGit(args: string[]): { status: number; stdout: string; stderr: strin
   return { status: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' }
 }
 
-/** The range a run should check, or null when an argument is unusable. */
-function rangeFromArguments(args: string[]): string | null {
+/**
+ * What a run should check. A bare ref is one commit, because `git log <ref>`
+ * would otherwise walk every ancestor of it; `--all` deliberately wants that
+ * walk.
+ */
+interface Selection {
+  readonly range: string
+  readonly single: boolean
+}
+
+/** The selection a run should check, or null when an argument is unusable. */
+function selectionFromArguments(args: string[]): Selection | null {
   const [first, ...rest] = args
   if (first === undefined) {
-    return runGit(['rev-parse', '--verify', '--quiet', 'HEAD^']).status === 0 ? 'HEAD~1..HEAD' : 'HEAD'
+    return runGit(['rev-parse', '--verify', '--quiet', 'HEAD^']).status === 0
+      ? { range: 'HEAD~1..HEAD', single: false }
+      : { range: 'HEAD', single: true }
   }
   if (rest.length > 0) return null
-  if (first === '--all') return 'HEAD'
+  if (first === '--all') return { range: 'HEAD', single: false }
   if (first === '--ci') {
-    return resolveRange({
+    const range = resolveRange({
       eventName: process.env.EVENT_NAME,
       baseSha: process.env.BASE_SHA,
       headSha: process.env.HEAD_SHA,
       beforeSha: process.env.BEFORE_SHA,
     })
+    return { range, single: !range.includes('..') }
   }
-  return first.startsWith('-') ? null : first
+  return first.startsWith('-') ? null : { range: first, single: !first.includes('..') }
 }
 
 function main(): void {
-  const range = rangeFromArguments(process.argv.slice(2))
-  if (range === null) {
+  const selection = selectionFromArguments(process.argv.slice(2))
+  if (selection === null) {
     console.error('usage: node scripts/check-commit-messages.ts [<range> | --all | --ci]')
     process.exit(2)
   }
 
-  const log = runGit(['log', `--format=${LOG_FORMAT}`, range])
+  const logArgs = ['log', `--format=${LOG_FORMAT}`]
+  if (selection.single) logArgs.push('-1')
+  logArgs.push(selection.range)
+  const log = runGit(logArgs)
   if (log.status !== 0) {
-    console.error(`check-commit-messages: cannot read ${range}\n  ${log.stderr.trim()}`)
+    console.error(`check-commit-messages: cannot read ${selection.range}\n  ${log.stderr.trim()}`)
     process.exit(2)
   }
 
@@ -279,14 +297,17 @@ function main(): void {
     })
 
   const failures: string[] = []
+  let problemCount = 0
   for (const commit of commits) {
-    for (const problem of validateMessage(commit.message)) {
+    const problems = validateMessage(commit.message)
+    problemCount += problems.length
+    for (const problem of problems) {
       failures.push(`${commit.short}: ${problem}`, `  subject: ${commit.subject}`)
     }
   }
 
-  if (failures.length > 0) {
-    console.error(`check-commit-messages: ${failures.length} problem(s) in ${commits.length} commit(s)\n`)
+  if (problemCount > 0) {
+    console.error(`check-commit-messages: ${problemCount} problem(s) in ${commits.length} commit(s)\n`)
     for (const failure of failures) console.error(`  ${failure}`)
     process.exit(1)
   }
