@@ -1,7 +1,7 @@
 {
   "name": "dsh-superpowers",
   "version": "7.1.0",
-  "description": "DeepSeek Harness bundle that ships the obra/superpowers skill set for test-driven development, systematic debugging, planning, and code review as a host-level catalog, starts every top-level session with the using-superpowers bootstrap, and hosts this project's own DSH skills and capabilities",
+  "description": "DeepSeek Harness bundle that ships the obra/superpowers skill set as a host-level catalog, opens every session with the using-superpowers bootstrap, and hosts this project's own DSH skills",
   "private": false,
   "type": "module",
   "main": "lib/index.js",
@@ -47,18 +47,21 @@
   "author": "Phạm Văn Định",
   "license": "MIT",
   "keywords": [
-    "dsh",
     "deepseek-harness",
     "deepseek",
-    "plugin",
-    "bundle",
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "cordis",
+    "agent-skills",
     "skills",
+    "skill-catalog",
     "superpowers",
-    "typescript",
-    "tdd",
-    "debugging",
+    "test-driven-development",
+    "systematic-debugging",
     "code-review",
-    "agent-skills"
+    "planning",
+    "typescript"
   ],
   "packageManager": "pnpm@12.25.1",
   "dsh": {

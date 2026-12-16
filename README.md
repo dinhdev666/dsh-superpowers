@@ -1,44 +1,59 @@
 # DSH Superpowers
 
+[![CI](https://github.com/dinhdev666/dsh-superpowers/actions/workflows/ci.yml/badge.svg)](https://github.com/dinhdev666/dsh-superpowers/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A **DeepSeek Harness** (DSH) plugin bundle for disciplined software work. It
-ships the [obra/superpowers](https://github.com/obra/superpowers) v7.1.0 skill
-set - test-driven development, systematic debugging, planning, code review, and
-collaboration patterns - as a **host-level skill provider**, admits the
-`using-superpowers` bootstrap into every top-level session, and is the home of
-this project's own DSH skills and capabilities.
+gives every session in a profile a curated engineering skill catalog, opens the
+session with the `using-superpowers` bootstrap, and is the home of this
+project's own DSH skills and capabilities.
 
-The skill text shared with upstream is synced from that checkout. Everything
-else - the catalog this bundle publishes, the DSH wording those skills carry, the
-bootstrap, the row config, and any first-party skill - belongs to this project
-and is added here directly; [First-party work](#first-party-work) says where each
-kind of change goes.
+- **Upstream skill set.** Ships the
+  [obra/superpowers](https://github.com/obra/superpowers) v7.1.0 skills -
+  test-driven development, systematic debugging, planning, code review, and
+  collaboration - as a host-level skill provider.
+- **Your skills still win.** The catalog registers at rank 550, below your
+  project and user skill roots, so a skill you write with the same name takes
+  precedence.
+- **Auto-triggering.** Every top-level session starts with `using-superpowers`
+  already in its system prompt; dispatched subagents deliberately start without
+  it.
+- **Lazy loading.** Only frontmatter is read for the catalog, and each skill's
+  `resourceBase` points at its own directory, so its bundled scripts and
+  references resolve.
+- **Zero runtime dependencies.** Node built-ins only, so a harness dependency
+  change cannot break the plugin.
 
-Installing the bundle puts every skill into the skill catalog of each session in
-that profile, so any agent can load one with the `skill` tool.
-`using-superpowers` is the entry skill: it establishes how the others are found
-and when they apply. Upstream injects that skill at session start through a
-`SessionStart` hook; DSH has no shell hooks, so the bundle registers the same
-text as a system-prompt section instead, which is what makes the skills
-auto-trigger.
+## Contents
 
+- [Requirements](#requirements)
 - [Install](#install)
 - [Verify](#verify)
 - [Skills](#skills)
 - [How it works](#how-it-works)
 - [Compatibility](#compatibility)
-- [Development](#development)
 - [First-party work](#first-party-work)
 - [Upstream sync](#upstream-sync)
+- [Development](#development)
 - [Adding your own skill](#adding-your-own-skill)
 - [License and attribution](#license-and-attribution)
+
+## Requirements
+
+| Task | Requirement |
+| --- | --- |
+| Running the bundle | DSH `^0.3.0-rc.2`, declared as `engines.dsh` |
+| Building, testing, packaging | Node 24 or newer (verified on 24.22.3 and 26.5.0) and pnpm 12, the version pinned as `packageManager` |
 
 ## Install
 
 The bundle is not published to a registry. Install it from this directory, from
-a tarball, or from a Git source. Every form needs a **profile restart** - the
-bundle row mounts at profile startup.
+a tarball, or from a Git source. Every form needs a **profile restart**, because
+the bundle row mounts at profile startup.
 
-Examples below use the `desktop` profile; substitute the profile you run.
+The examples below use the `desktop` profile; substitute the profile you run. If
+`dsh` is not on your `PATH`, run the same commands through the CLI of your
+installation.
 
 ### From this directory
 
@@ -62,9 +77,6 @@ dsh plugin --profile desktop add D:\path\to\dsh-superpowers-7.1.0.tgz
 dsh plugin --profile desktop add <git-url>
 ```
 
-Then restart the profile. If `dsh` is not on your `PATH`, run the same commands
-through the CLI of your installation.
-
 ### Uninstall
 
 ```sh
@@ -81,15 +93,16 @@ After restarting the profile, the bundle layer must be composed:
 dsh --profile desktop --dump-config
 ```
 
-A `dsh-superpowers` row must be present. The packaged skills then appear in the agent
-skill catalog and load with the `skill` tool, and a new top-level session starts
-with the `using-superpowers` bootstrap already in its system prompt (a session
-dispatched through `subagent` deliberately does not).
+A `dsh-superpowers` row must be present. The packaged skills then appear in the
+agent skill catalog and load with the `skill` tool, and a new top-level session
+starts with the `using-superpowers` bootstrap already in its system prompt. A
+session dispatched through `subagent` deliberately does not.
 
 ## Skills
 
-The skills that come with the synced upstream release. A first-party skill this
-package adds (see [First-party work](#first-party-work)) joins the same catalog.
+These are the skills that come with the synced upstream release. A first-party
+skill this package adds joins the same catalog; see
+[First-party work](#first-party-work).
 
 | Skill | Purpose |
 | --- | --- |
@@ -127,9 +140,9 @@ package adds (see [First-party work](#first-party-work)) joins the same catalog.
   compact DSH tool mapping. The section is admitted into the session log as a
   system message, so it survives resume and compaction like any other prompt
   input. A dispatched subagent session receives empty text, which withdraws the
-  section - upstream skips the bootstrap in worker sessions for the same reason,
-  so a worker does not restart the design or approval cycle its parent already
-  authorized. `Config.bootstrap: false` on the row disables the injection.
+  section, so a worker does not restart the design or approval cycle its parent
+  already authorized. `Config.bootstrap: false` on the row disables the
+  injection.
 - **Lazy loading.** `list()` scans the package's own `skills/<name>/SKILL.md`
   files - located from `import.meta.url`, an assembly fact of the package rather
   than user configuration - and returns candidates parsed from the YAML
@@ -140,7 +153,7 @@ package adds (see [First-party work](#first-party-work)) joins the same catalog.
   references to bundled scripts and reference files resolve.
 - **Rank.** The provider registers at rank 550, between the skill roots of your
   own (100-500) and DSH's bundled roots (600). See
-  [Rank precedence](#rank-precedence) below.
+  [Rank precedence](#rank-precedence).
 - **Zero runtime dependencies.** Node built-ins only, so a DSH dependency change
   cannot break the plugin.
 - **Optional row config.** The row accepts `skillsDir` to point the provider at
@@ -199,14 +212,14 @@ detail reader, so a locale that resolves to the wrong document fails the check.
 
 ## Compatibility
 
-- `engines.dsh` is `^0.3.0-rc.2`.
-- The plugin was **verified against DSH 0.3.0-rc.2**. No other DSH version has
-  been tested, so no other compatibility claim is made here.
+- The plugin is verified against DSH **0.3.0-rc.2**, which is the version
+  `engines.dsh` declares (`^0.3.0-rc.2`). No other DSH release has been tested,
+  so no other compatibility claim is made here.
 - The bundle declares `engines.dsh` and no peer dependencies, so the harness
   plugin compatibility gate checks that one range and nothing else: a DSH
-  release outside `^0.3.0-rc.2` skips the whole bundle. Nothing version-checks
-  the skill-provider and system-prompt interfaces it uses at run time, so after
-  a DSH upgrade re-run the compatibility check:
+  release outside it skips the whole bundle. Nothing version-checks the
+  skill-provider and system-prompt interfaces the plugin uses at run time, so
+  re-run the compatibility check after a DSH upgrade:
 
   ```sh
   pnpm run compat
@@ -214,45 +227,12 @@ detail reader, so a locale that resolves to the wrong document fails the check.
   node scripts/check-dsh-compat.ts <node_modules-dir>
   ```
 
-  A machine with no DSH SDK to compare against reports the check as unchecked and
-  exits 0; pass an explicit directory or `--require` to make a missing SDK an
-  error instead. Besides the skill-provider contract, the check mounts the
-  plugin, reads the packaged skills back through the real `SkillRegistry`, and asserts
-  that `ctx.systemPrompt.section()` registers the `superpowers:bootstrap`
+  A machine with no DSH SDK to compare against reports the check as unchecked
+  and exits 0; pass an explicit directory or `--require` to make a missing SDK
+  an error instead. Besides the skill-provider contract, the check mounts the
+  plugin, reads the packaged skills back through the real `SkillRegistry`, and
+  asserts that `ctx.systemPrompt.section()` registers the `superpowers:bootstrap`
   section and withdraws it for a dispatched subagent session.
-
-## Development
-
-Requirements: Node 24 or newer (verified on Node 24.22.3 and 26.5.0) and pnpm 12,
-the version pinned in `package.json` as `packageManager`. See
-[CONTRIBUTING.md](CONTRIBUTING.md) for the setup, commit message, and branch
-conventions.
-
-```sh
-pnpm install         # devDependencies: TypeScript and Node types
-pnpm run build       # tsc -p tsconfig.json -> lib/
-pnpm run typecheck   # tsc -p tsconfig.check.json: src, scripts, and test, no emit
-pnpm run test        # node --test "test/**/*.test.ts"
-pnpm run verify      # check the skill tree: frontmatter, references, names,
-                     # the 20,000-byte SKILL.md ceiling, and shipped dev files
-pnpm run invariants  # validate the generated skills/ tree against the DSH rules
-pnpm run compat      # check the plugin against the installed DSH SDK
-pnpm run sync        # rebuild skills/ from the upstream checkout
-pnpm run check       # typecheck + build + test + verify + invariants + compat
-```
-
-`pnpm-lock.yaml` is the lockfile; commit it with any dependency change. The
-`pnpm run <script>` form is unambiguous, and `pnpm <script>` works as well for a
-name that is not a pnpm built-in.
-
-`lib/` is compiled output, but it is committed and shipped: it is the entry
-point a profile loads. Edit `src/*.ts`, run `pnpm run build`, and commit both.
-`scripts/` holds the sync, verification, and compatibility tools, and
-`scripts/lib/` the side-effect-free helpers they share. They are TypeScript run
-directly by Node, so they must use erasable syntax only -- as `tsconfig.json`
-requires of `src/` as well. Node 24 or newer is required to run them, because
-type stripping is what makes them executable without a build step; the shipped
-`lib/` output runs on older Node.
 
 ## First-party work
 
@@ -283,7 +263,7 @@ The synced release is recorded in `package.json` as `dsh.superpowersUpstream`
 tree holds the upstream skill set - 15 skills in 75 files today - plus any
 first-party skill the override layer adds.
 
-`skills/` is **generated output** - do not hand-edit it. The sync script
+`skills/` is **generated output**; do not hand-edit it. The sync script
 `scripts/sync-from-upstream.ts` rebuilds the tree from an upstream checkout and
 replays this package's DSH layer:
 
@@ -307,24 +287,55 @@ node scripts/sync-from-upstream.ts --check [--out <dir>]
 `port/overrides/**` is the DSH-only layer copied over the synced tree on every
 run. It holds `using-superpowers/references/dsh-tools.md`, which replaces the
 per-harness reference files upstream ships for Claude Code, Codex, Gemini, Pi,
-Antigravity, Hermes, and Muse, and it is also where a first-party skill lives. The
-run is asserted, not best-effort: an upstream anchor that no longer matches
+Antigravity, Hermes, and Muse, and it is also where a first-party skill lives.
+The run is asserted, not best-effort: an upstream anchor that no longer matches
 aborts the sync instead of dropping the rewrite.
 
 To take a newer upstream release:
 
 1. Fetch the release you want from
    `https://github.com/obra/superpowers` into a directory.
-2. Sync it: `node scripts/sync-from-upstream.ts <directory>` (or `pnpm run sync`
-   to use the default `refers/superpowers` checkout). This rewrites `skills/`.
+2. Sync it: `node scripts/sync-from-upstream.ts <directory>`, or `pnpm run sync`
+   to use the default `refers/superpowers` checkout. This rewrites `skills/`.
 3. Run `pnpm run verify`, then `pnpm run test`.
 4. Update `dsh.superpowersUpstream` in `package.json` to the release you synced.
    The sync warns when the recorded version and the checkout disagree.
 
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, commit message, and branch
+conventions, and for how a change reaches `main`.
+
+```sh
+pnpm install         # devDependencies: TypeScript and Node types
+pnpm run build       # tsc -p tsconfig.json -> lib/
+pnpm run typecheck   # tsc -p tsconfig.check.json: src, scripts, and test, no emit
+pnpm run test        # node --test "test/**/*.test.ts"
+pnpm run verify      # skill tree: frontmatter, references, names,
+                     # the 20,000-byte SKILL.md ceiling, and shipped dev files
+pnpm run invariants  # validate the generated skills/ tree against the DSH rules
+pnpm run compat      # check the plugin against the installed DSH SDK
+pnpm run sync        # rebuild skills/ from the upstream checkout
+pnpm run check       # typecheck + build + test + verify + invariants + compat
+```
+
+`pnpm-lock.yaml` is the lockfile; commit it with any dependency change. The
+`pnpm run <script>` form is unambiguous, and `pnpm <script>` works as well for a
+name that is not a pnpm built-in.
+
+`lib/` is compiled output, but it is committed and shipped: it is the entry
+point a profile loads. Edit `src/*.ts`, run `pnpm run build`, and commit both.
+`scripts/` holds the sync, verification, and compatibility tools, and
+`scripts/lib/` the side-effect-free helpers they share. They are TypeScript run
+directly by Node, so they must use erasable syntax only - as `tsconfig.json`
+requires of `src/` as well. Node 24 or newer is required to run them, because
+type stripping is what makes them executable without a build step; the shipped
+`lib/` output runs on older Node.
+
 ## Adding your own skill
 
-This section is about *your* skills, in your own profile. To ship a skill *with
-this bundle*, see [First-party work](#first-party-work).
+This section is about *your* skills, in your own profile. To ship a skill *with*
+this bundle, see [First-party work](#first-party-work).
 
 The provider discovers any `skills/<kebab-name>/SKILL.md` in the package whose
 frontmatter carries `name` and `description`. Adding a file there is not durable,

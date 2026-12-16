@@ -2,7 +2,9 @@
 
 This directory holds the DSH-only layer that `scripts/sync-from-upstream.ts`
 replays over the generated tree in `skills/`, and the rules that keep that tree
-honest. It is one part of the package, not the whole of it: the bundle owns its
+honest.
+
+It is one part of the package, not the whole of it: the bundle owns its
 provider, prompt bootstrap, row config, and any first-party skill, and upstream
 is the source of the shared skill text only.
 
@@ -10,12 +12,15 @@ is the source of the shared skill text only.
 
 The skill bodies under `skills/` are adapted from
 [obra/superpowers](https://github.com/obra/superpowers) (MIT, copyright (c)
-Jesse Vincent and contributors). The synced release is recorded in
-`package.json` as `dsh.superpowersUpstream`, currently **v7.1.0**.
+Jesse Vincent and contributors).
+
+The synced release is recorded in `package.json` as `dsh.superpowersUpstream`,
+currently **v7.1.0**.
 
 The shared skill text is kept as upstream wrote it, except where a DSH-only
-override replaces a file (see below) or a rewrite asserted by the sync script
-applies to it. Everything else in this package is this project's own work.
+override replaces a file (see [Overrides](#overrides)) or a rewrite asserted by
+the sync script applies to it. Everything else in this package is this
+project's own work.
 
 ## Layout
 
@@ -26,43 +31,50 @@ port/
     <skill-name>/<relative path>  # copied over the synced tree
 ```
 
-- `port/overrides/<skill-name>/<relative path>` is copied over the synced tree,
-  overwriting whatever upstream ships at
-  `skills/<skill-name>/<relative path>`.
+## Overrides
+
+`port/overrides/<skill-name>/<relative path>` is copied over the synced tree,
+overwriting whatever upstream ships at `skills/<skill-name>/<relative path>`.
+
 - An override directory whose name upstream does not ship is a **first-party
-  skill** of this package: it is copied in whole, and `--check` expects it in the
-  tree. That is how a skill this project owns reaches the catalog without being
-  hand-edited into generated output.
+  skill** of this package. It is copied in whole, and `--check` expects it in
+  the tree. That is how a skill this project owns reaches the catalog without
+  being hand-edited into generated output.
 - The only DSH-only override is
-  `port/overrides/using-superpowers/references/dsh-tools.md`, which maps
-  upstream's tool names to DSH's (`pwsh`, `subagent`, `subagent_fork`,
-  `workflow`, `goal`, and so on), records how this bundle delivers the upstream
-  session bootstrap (the `superpowers:bootstrap` system-prompt section), and
-  warns that a `bash` on `PATH` on Windows may be the WSL stub rather than Git
-  Bash. It is the editable source of that mapping: change it here, then re-run
-  the sync.
+  `port/overrides/using-superpowers/references/dsh-tools.md`, which:
+  - maps upstream's tool names to DSH's (`pwsh`, `subagent`, `subagent_fork`,
+    `workflow`, `goal`, and so on);
+  - records how this bundle delivers the upstream session bootstrap (the
+    `superpowers:bootstrap` system-prompt section);
+  - warns that a `bash` on `PATH` on Windows may be the WSL stub rather than
+    Git Bash.
+
+  It is the editable source of that mapping: change it here, then re-run the
+  sync.
 
 ## Generated output
 
 `skills/` is **generated output**. Do not hand-edit anything under it, because
-the next sync overwrites those files.
+the next sync overwrites those files. Regeneration is owned by
+`scripts/sync-from-upstream.ts` (`pnpm run sync`, which defaults to the
+`refers/superpowers` checkout):
 
-Regeneration is owned by `scripts/sync-from-upstream.ts` (`pnpm run sync`, which
-defaults to the `refers/superpowers` checkout):
-
-1. read the upstream skill tree,
-2. copy it into `skills/`,
+1. read the upstream skill tree;
+2. copy it into `skills/`;
 3. replay every file under `port/overrides/` over the result - the DSH-only
-   files and any first-party skill,
+   files and any first-party skill;
 4. apply the DSH adaptations, each asserted against the upstream text, so an
    upstream rewrite that no longer matches aborts the sync instead of silently
    dropping the adaptation.
 
-Verify a tree with `pnpm run verify` (frontmatter, names, shipped links,
-surviving namespace prefixes) and `pnpm run invariants`
-(`sync-from-upstream.ts --check`: the expected skill directories - upstream plus
-first-party - every override byte-identical to its source, no other harness's
-home path, and every helper invoked through the interpreter it needs).
+## Verification
+
+Run both commands after a sync:
+
+| Command | Checks |
+| --- | --- |
+| `pnpm run verify` | frontmatter, names, shipped links, surviving namespace prefixes |
+| `pnpm run invariants` | `sync-from-upstream.ts --check`: the expected skill directories - upstream plus first-party - every override byte-identical to its source, no other harness's home path, and every helper invoked through the interpreter it needs |
 
 ## Current copy
 
@@ -79,5 +91,5 @@ harness's home directory or skills directory, or a bare helper path, plus two
 platform notes: the visual companion's launch recipe, and the `CLAUDE.md`
 testing reference, which on DSH addresses `AGENTS.md`.
 
-The largest `SKILL.md` is `executing-plans` at 19,957 bytes, below
-the 20,000-byte ceiling upstream's own skill-size check enforces.
+The largest `SKILL.md` is `executing-plans` at 19,957 bytes, below the
+20,000-byte ceiling upstream's own skill-size check enforces.
