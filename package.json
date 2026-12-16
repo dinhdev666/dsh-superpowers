@@ -1,7 +1,7 @@
 {
   "name": "dsh-superpowers",
   "version": "7.1.0",
-  "description": "TypeScript bundle for the DeepSeek Harness that registers 15 open-source superpowers skills for test-driven development, systematic debugging, planning, and code review, and starts every top-level session with the using-superpowers bootstrap",
+  "description": "DeepSeek Harness bundle that ships the obra/superpowers skill set for test-driven development, systematic debugging, planning, and code review as a host-level catalog, starts every top-level session with the using-superpowers bootstrap, and hosts this project's own DSH skills and capabilities",
   "private": false,
   "type": "module",
   "main": "lib/index.js",

@@ -26,9 +26,9 @@ every other committed artifact stays in English.
 .
 |-- src/              # TypeScript source of the plugin (the code you edit)
 |-- lib/              # compiled JavaScript - shipped entry point, committed
-|-- skills/           # GENERATED skill tree synced from upstream; do not hand-edit
-|-- port/             # DSH-only files and rewrites replayed by the sync script
-|   `-- overrides/    # files copied over the synced tree (for example dsh-tools.md)
+|-- skills/           # GENERATED skill tree; do not hand-edit
+|-- port/             # the DSH layer the sync script replays over that tree
+|   `-- overrides/    # files copied over it (dsh-tools.md, first-party skills)
 |-- scripts/          # sync, verification, and compatibility tooling
 |   `-- lib/          # side-effect-free helpers shared by those tools
 |-- test/             # test suite (node --test "test/**/*.test.ts")
@@ -84,7 +84,14 @@ connection at runtime, and the plugin has no runtime dependencies.
 - `skills/` is generated. `scripts/sync-from-upstream.ts` rewrites the whole
   tree from an upstream release, so a file added there directly is deleted on
   the next sync. Durable changes go in the sync script or in `port/overrides/`.
-- The upstream basis is recorded in `package.json` as `dsh.superpowersUpstream`.
+- This package is its own project. Upstream is one input - the shared skill text -
+  so first-party work is expected: a skill of this package lives in
+  `port/overrides/<kebab-name>/` under a name upstream does not ship (the sync
+  replays it into `skills/` and `--check` accepts it), a DSH rewrite of upstream
+  text is a `TRANSFORMS` entry in the sync script, and provider, config, tooling,
+  locale, and documentation changes are added where they belong. Only the
+  upstream-derived part of the tree is overwritten by a sync.
+- The synced release is recorded in `package.json` as `dsh.superpowersUpstream`.
   It is currently `v7.1.0`. Updating it is a deliberate act: fetch that release,
   re-run the sync, then run `pnpm run verify`.
 - `refers/` is reference material and is never committed.
@@ -105,8 +112,9 @@ connection at runtime, and the plugin has no runtime dependencies.
 - Comments explain why, not what.
 - Keep files ASCII-friendly unless non-ASCII characters are genuinely required
   by the content (for example, user-facing translations).
-- Skill text keeps upstream wording; DSH-specific adaptations belong in the
-  sync script or in `port/overrides/`, not in a hand-edited `skills/` file.
+- Shared skill text keeps upstream wording; DSH rewrites belong in the sync
+  script, and a first-party skill in `port/overrides/<kebab-name>/` - never in a
+  hand-edited `skills/` file, which the next sync deletes.
 
 ## Before committing
 

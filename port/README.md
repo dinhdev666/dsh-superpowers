@@ -1,6 +1,10 @@
-# Port overrides and skill-tree provenance
+# The DSH layer and the provenance of the synced tree
 
-Provenance and rules for the generated skill tree in `skills/`.
+This directory holds the DSH-only layer that `scripts/sync-from-upstream.ts`
+replays over the generated tree in `skills/`, and the rules that keep that tree
+honest. It is one part of the package, not the whole of it: the bundle owns its
+provider, prompt bootstrap, row config, and any first-party skill, and upstream
+is the source of the shared skill text only.
 
 ## Upstream
 
@@ -9,9 +13,9 @@ The skill bodies under `skills/` are adapted from
 Jesse Vincent and contributors). The synced release is recorded in
 `package.json` as `dsh.superpowersUpstream`, currently **v7.1.0**.
 
-This repository is the DeepSeek Harness (DSH) adaptation of that upstream: the
-upstream skill text is kept as-is except where a DSH-only override replaces a
-file (see below) or a DSH adaptation rewrite applies to it.
+The shared skill text is kept as upstream wrote it, except where a DSH-only
+override replaces a file (see below) or a rewrite asserted by the sync script
+applies to it. Everything else in this package is this project's own work.
 
 ## Layout
 
@@ -25,6 +29,10 @@ port/
 - `port/overrides/<skill-name>/<relative path>` is copied over the synced tree,
   overwriting whatever upstream ships at
   `skills/<skill-name>/<relative path>`.
+- An override directory whose name upstream does not ship is a **first-party
+  skill** of this package: it is copied in whole, and `--check` expects it in the
+  tree. That is how a skill this project owns reaches the catalog without being
+  hand-edited into generated output.
 - The only DSH-only override is
   `port/overrides/using-superpowers/references/dsh-tools.md`, which maps
   upstream's tool names to DSH's (`pwsh`, `subagent`, `subagent_fork`,
@@ -44,22 +52,23 @@ defaults to the `refers/superpowers` checkout):
 
 1. read the upstream skill tree,
 2. copy it into `skills/`,
-3. replay every file under `port/overrides/` over the result,
+3. replay every file under `port/overrides/` over the result - the DSH-only
+   files and any first-party skill,
 4. apply the DSH adaptations, each asserted against the upstream text, so an
    upstream rewrite that no longer matches aborts the sync instead of silently
    dropping the adaptation.
 
 Verify a tree with `pnpm run verify` (frontmatter, names, shipped links,
 surviving namespace prefixes) and `pnpm run invariants`
-(`sync-from-upstream.ts --check`: the 15 expected skill directories, every
-override byte-identical to its source, no other harness's home path, and every
-helper invoked through the interpreter it needs).
+(`sync-from-upstream.ts --check`: the expected skill directories - upstream plus
+first-party - every override byte-identical to its source, no other harness's
+home path, and every helper invoked through the interpreter it needs).
 
 ## Current copy
 
 | Metric | Value |
 | --- | --- |
-| Skill directories | 15 |
+| Skill directories | 15 upstream, 0 first-party |
 | Files | 75 |
 | Total bytes | 460,961 |
 | Synced upstream | v7.1.0 |
