@@ -524,3 +524,25 @@ version change; every remaining number in `port/README.md` matches Step 3 of Tas
 git add package.json
 git commit -m "build: keep the internal design notes out of the package"
 ```
+
+---
+
+## Fix pass after review
+
+The whole-branch review of 2026-12-17 raised two Important findings and several
+minors. This section records what the single fix pass changed against the tasks
+above.
+
+- **Task 4.** The canonical description no longer says the catalog "ships" this
+  project's own skills, because none ship yet; it says they join the same catalog
+  as they land. The same correction is translated into the other eight locales,
+  and the translated terms the earlier copy used are restored: `prompt de
+  sistema`, `prompt système`, `системном промпте`, `Бандл`, `システムプロンプト`,
+  and `ブートストラップ`.
+- **Task 5.** The alternative text describes only what the image shows - skills
+  in an agent skill catalog, one loaded through the skill tool - and no longer
+  claims the image shows capabilities.
+- **Task 1.** `test/docs.test.ts` additionally guards that the contents list names
+  every section and that no two headings share a slug. Both assertions were
+  verified by mutation: removing a contents line and duplicating a heading each
+  fail the guard for the intended reason.

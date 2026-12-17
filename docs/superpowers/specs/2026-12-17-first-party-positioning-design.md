@@ -76,7 +76,8 @@ still opens with upstream and the catalog still has one undivided table.
 
 1. `## Requirements`, `## Install`, `## Verify` - unchanged content.
 2. `## Capabilities` - what the bundle gives a session: `### Skills in the
-   catalog` (two tables: upstream-derived, first-party), `### Session
+   catalog` (the upstream-derived table plus a first-party paragraph that names
+   the route), `### Session
    bootstrap`, `### Row configuration`, `### Display metadata`.
 3. `## How it works` - the existing mechanics, with `### Rank precedence`
    underneath and the display-resource subsection moved up into Capabilities.
