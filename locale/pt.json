@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "DSH Superpowers",
-    "description": "Bundle do DeepSeek Harness para trabalho de software disciplinado: traz o conjunto de skills do obra/superpowers para desenvolvimento orientado a testes, depuração, planejamento, revisão de código e colaboração como catálogo no nível do host, carregado pela ferramenta skill e com using-superpowers como ponto de entrada; toda sessão de nível superior começa com o bootstrap do using-superpowers no prompt de sistema. Este projeto acrescenta skills próprias e recursos do DSH. A instalação exige reiniciar o perfil, as skills incluídas são somente leitura e ficam abaixo das suas próprias skills de projeto e de usuário, então uma skill de mesmo nome escrita por você continua tendo prioridade.",
+    "description": "Bundle do DeepSeek Harness para trabalho de software disciplinado: um catálogo de skills no nível do host que inclui as skills do obra/superpowers v7.1.0 junto com as skills próprias deste projeto, carregadas pela ferramenta skill com using-superpowers como ponto de entrada, e toda sessão de nível superior começa com o bootstrap using-superpowers no system prompt. Este projeto ainda adiciona capacidades DSH próprias sobre o texto de skills compartilhado. A instalação exige reiniciar o perfil, as skills incluídas são somente leitura e ficam abaixo das suas próprias skills de projeto e de usuário, então uma skill de mesmo nome que você escrever continua vencendo.",
     "detail": "docs/DETAIL.pt.md"
   }
 }

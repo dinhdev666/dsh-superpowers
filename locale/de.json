@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "DSH Superpowers",
-    "description": "DeepSeek-Harness-Bundle für disziplinierte Softwarearbeit: Es liefert den obra/superpowers-Skill-Satz für testgetriebene Entwicklung, Debugging, Planung, Code-Review und Zusammenarbeit als Katalog auf Host-Ebene, der über das skill-Werkzeug geladen wird und dessen Einstieg using-superpowers ist; jede Top-Level-Session startet mit dem using-superpowers-Bootstrap im System-Prompt. Dieses Projekt ergänzt eigene Skills und DSH-Fähigkeiten. Die Installation erfordert einen Neustart des Profils, die mitgelieferten Skills sind schreibgeschützt, und sie stehen unter deinen eigenen Projekt- und Benutzer-Skills, sodass ein gleichnamiger eigener Skill weiterhin gewinnt.",
+    "description": "DeepSeek-Harness-Bundle für disziplinierte Softwarearbeit: ein Skill-Katalog auf Host-Ebene, der die Skills von obra/superpowers v7.1.0 zusammen mit den eigenen Skills dieses Projekts mitbringt, geladen über das skill-Werkzeug mit using-superpowers als Einstieg, und jede Sitzung der obersten Ebene startet mit dem using-superpowers-Bootstrap im System-Prompt. Dieses Projekt ergänzt außerdem eigene DSH-Fähigkeiten auf dem gemeinsamen Skill-Text. Die Installation erfordert einen Neustart des Profils, die mitgelieferten Skills sind schreibgeschützt und stehen unter deinen eigenen Projekt- und Benutzer-Skills, sodass ein gleichnamiger Skill, den du schreibst, weiterhin gewinnt.",
     "detail": "docs/DETAIL.de.md"
   }
 }

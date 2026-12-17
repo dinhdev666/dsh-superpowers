@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "DSH Superpowers",
-    "description": "Bundle DeepSeek Harness cho công việc phần mềm kỷ luật: gói kèm bộ skill obra/superpowers cho phát triển hướng kiểm thử, gỡ lỗi, lập kế hoạch, review mã và cộng tác dưới dạng danh mục cấp host, được nạp qua công cụ skill với using-superpowers là điểm vào; mọi phiên cấp cao nhất đều khởi động với bootstrap using-superpowers trong system prompt. Dự án này bổ sung thêm skill riêng và các khả năng DSH. Cài đặt cần khởi động lại profile, các skill đi kèm là chỉ đọc và xếp dưới skill cấp dự án cùng skill cấp người dùng của bạn, nên skill cùng tên do bạn viết vẫn được ưu tiên.",
+    "description": "Bundle DeepSeek Harness cho công việc phần mềm kỷ luật: danh mục skill cấp host gói kèm bộ skill obra/superpowers v7.1.0 cùng các skill riêng của dự án này, được nạp qua công cụ skill với using-superpowers là điểm vào; mọi phiên cấp cao nhất đều khởi động với bootstrap using-superpowers trong system prompt. Dự án này còn bổ sung các khả năng DSH riêng trên nền phần văn bản skill dùng chung. Cài đặt cần khởi động lại profile, các skill đi kèm là chỉ đọc và xếp dưới skill cấp dự án cùng skill cấp người dùng của bạn, nên skill cùng tên do bạn viết vẫn được ưu tiên.",
     "detail": "docs/DETAIL.vi.md"
   }
 }
