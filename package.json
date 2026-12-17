@@ -22,6 +22,7 @@
     "scripts",
     "locale",
     "docs",
+    "!docs/superpowers",
     "icon.svg",
     "cordis.patch.yml",
     "README.md",
