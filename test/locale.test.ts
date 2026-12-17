@@ -94,4 +94,33 @@ describe('locale files', () => {
     assert.equal(await document('zh'), 'docs/DETAIL.zh.md')
     assert.equal(await document('pt'), 'docs/DETAIL.pt.md')
   })
+
+  it('names the using-superpowers entry point in every description', async () => {
+    for (const language of EXPECTED_LOCALES) {
+      const description = (await locale(language)).meta?.description as string
+      assert.match(description, /using-superpowers/, `${language}: the description must name the entry point`)
+    }
+  })
+
+  it('writes every non-English description in its own language', async () => {
+    const english = (await locale('en')).meta?.description as string
+    for (const language of EXPECTED_LOCALES) {
+      if (language === 'en') continue
+      assert.notEqual((await locale(language)).meta?.description, english, `${language}: still the English text`)
+    }
+  })
+
+  it('names the upstream release every description is built from', async () => {
+    const manifest = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8')) as {
+      dsh?: { superpowersUpstream?: string }
+    }
+    const release = manifest.dsh?.superpowersUpstream as string
+    for (const language of EXPECTED_LOCALES) {
+      const description = (await locale(language)).meta?.description as string
+      assert.ok(
+        description.includes(`obra/superpowers ${release}`),
+        `${language}: the description must name obra/superpowers ${release}`,
+      )
+    }
+  })
 })

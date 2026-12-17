@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "DSH Superpowers",
-    "description": "面向规范软件开发的 DeepSeek Harness bundle：内置 obra/superpowers 技能集，涵盖测试驱动开发、调试、规划、代码审查与协作，作为宿主级技能目录，通过 skill 工具加载，入口技能是 using-superpowers；每个顶层会话都在系统提示词中带上 using-superpowers 引导。本项目在此基础上加入自己的技能与 DSH 能力。安装后需要重启 profile，包内技能为只读，且优先级低于你自己的项目级与用户级技能，因此你自己写的同名技能仍然优先。",
+    "description": "用于规范化软件工程工作的 DeepSeek Harness 套件：一个宿主级 skill 目录，随包提供 obra/superpowers v7.1.0 的 skill，本项目自有的 skill 会陆续加入同一目录，通过 skill 工具加载，并以 using-superpowers 作为入口；每个顶层会话都会在 system prompt 中带上 using-superpowers 引导。本项目还在共享 skill 文本之上加入自有的 DSH 能力。安装需要重启 profile，随包的 skill 为只读，且优先级低于你自己的项目级与用户级 skill，因此你写的同名 skill 仍然优先。",
     "detail": "docs/DETAIL.zh.md"
   }
 }

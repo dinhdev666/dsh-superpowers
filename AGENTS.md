@@ -39,6 +39,7 @@ committed artifact stays in English.
 |   `-- lib/          # side-effect-free helpers shared by those tools
 |-- test/             # test suite (node --test "test/**/*.test.ts")
 |-- docs/             # localized detail documents (one feature image each) + preview.svg
+|   `-- superpowers/  # this project's design notes and implementation plans
 |-- locale/           # one file per display language; meta.title, meta.description, meta.detail
 |-- icon.svg          # plugin icon exported as ./icon
 |-- cordis.patch.yml  # bundle patch: inserts the dsh-superpowers row
@@ -51,6 +52,9 @@ committed artifact stays in English.
 - `refers/` holds third-party or sample projects used as reference material. It
   is listed in `.gitignore` and must not be committed, vendored, or copied into
   the main source tree.
+- `docs/superpowers/` holds this project's own design notes and implementation
+  plans. The `!docs/superpowers` entry in `files` keeps them out of the package,
+  so only the display assets under `docs/` ship.
 - `package.json` declares `files`, so anything shipped to a profile must be
   listed there: `lib`, `skills`, `port`, `scripts`, `locale`, `docs`,
   `icon.svg`, `cordis.patch.yml`, `README.md`, `LICENSE`.
@@ -85,13 +89,17 @@ connection at runtime, and the plugin has no runtime dependencies.
   they must use erasable syntax only.
 - Keep the plugin free of runtime dependencies - Node built-ins only.
 
-## Generated content and reference material
+## Upstream input and first-party work
+
+This package is its own project, and first-party work is the expected direction.
+Its skills, provider behaviour, prompt bootstrap, tooling, locale copy, and
+documentation are this project's own work; upstream supplies the shared skill
+text as one input.
 
 - `skills/` is generated. `scripts/sync-from-upstream.ts` rewrites the whole
   tree from an upstream release, so a file added there directly is deleted on
   the next sync. Durable changes go in the sync script or in `port/overrides/`.
-- This package is its own project. Upstream is one input - the shared skill
-  text - so first-party work is expected. A skill of this package lives in
+- A skill of this package lives in
   `port/overrides/<kebab-name>/` under a name upstream does not ship (the sync
   replays it into `skills/`, and `--check` accepts it). A DSH rewrite of
   upstream text is a `TRANSFORMS` entry in the sync script. Provider, config,
@@ -137,8 +145,10 @@ connection at runtime, and the plugin has no runtime dependencies.
 3. Confirm no secrets or local environment files are included.
 4. Confirm `lib/` matches `src/` (`pnpm run build`, then re-check the diff).
 5. Confirm `skills/` was produced by the sync script and not hand-edited.
-6. Confirm every `docs/DETAIL*.md` is still a single feature-image line, each
-   locale's `meta.detail` names its own document, and every `meta.description`
-   still carries the capability, the entry point, and the limitations
-   (`pnpm run test` checks all of this, and `pnpm run compat` resolves each
-   locale through the installed harness reader).
+6. Confirm every `docs/DETAIL*.md` is still a single feature-image line and each
+   locale's `meta.detail` names its own document; `pnpm run test` checks both,
+   and `pnpm run compat` resolves each locale through the installed harness
+   reader. Read each `meta.description` separately and confirm it still carries
+   the capability, the entry point, and the limitations: the test fixes the
+   title, the description length, the entry point, and the file's language, not
+   the wording.

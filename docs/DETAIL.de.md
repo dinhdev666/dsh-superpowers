@@ -1,1 +1,1 @@
-![Skills aus dem Bundle im Skill-Katalog eines Agenten, eines davon über das skill-Werkzeug geladen](preview.svg)
+![Skills des Bundles in einem Agent-Skill-Katalog aufgelistet, wobei ein Skill über das skill-Werkzeug geladen wird](preview.svg)

@@ -1,1 +1,1 @@
-![Skills do pacote listadas no catálogo de skills de um agente, com uma carregada pela ferramenta skill](preview.svg)
+![Skills do bundle listadas em um catálogo de skills do agente, com uma skill carregada pela ferramenta skill](preview.svg)
