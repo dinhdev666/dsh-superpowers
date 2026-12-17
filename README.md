@@ -268,9 +268,9 @@ outright regardless of rank.
 
 ## First-party work
 
-This bundle is its own project, not a mirror of upstream. Upstream is one input:
-the skill set under `skills/` that is derived from the synced release. Add
-first-party work where it belongs, and `pnpm run check` covers it:
+This bundle is its own project. Upstream is one input: the skill set under
+`skills/` that is derived from the synced release. Add first-party work where it
+belongs, and `pnpm run check` covers it:
 
 - **A skill of this package** - `port/overrides/<kebab-name>/` with a `SKILL.md`
   whose frontmatter carries `name` and `description`, under a name upstream does
