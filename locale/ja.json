@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "DSH Superpowers",
-    "description": "規律あるソフトウェア作業のための DeepSeek Harness バンドルです。ホストレベルの skill カタログとして obra/superpowers v7.1.0 の skill とこのプロジェクト独自の skill を同梱し、skill ツール経由で using-superpowers を入口として読み込みます。最上位セッションはすべて、system prompt に using-superpowers の bootstrap を含めて開始します。さらに本プロジェクトは共通の skill テキストの上に独自の DSH 機能を追加します。インストールにはプロファイルの再起動が必要で、同梱の skill は読み取り専用であり、あなた自身のプロジェクト skill とユーザー skill より下位に位置するため、同名の skill を書けばそちらが優先されます。",
+    "description": "規律あるソフトウェア作業のための DeepSeek Harness バンドルです。ホストレベルの skill カタログとして obra/superpowers v7.1.0 の skill を同梱し、このプロジェクト独自の skill は今後同じカタログに加わります。skill ツール経由で using-superpowers を入口として読み込み、最上位セッションはすべて、システムプロンプトに using-superpowers のブートストラップを含めて開始します。さらに本プロジェクトは共通の skill テキストの上に独自の DSH 機能を追加します。インストールにはプロファイルの再起動が必要で、同梱の skill は読み取り専用であり、あなた自身のプロジェクト skill とユーザー skill より下位に位置するため、同名の skill を書けばそちらが優先されます。",
     "detail": "docs/DETAIL.ja.md"
   }
 }

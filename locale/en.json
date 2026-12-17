@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "DSH Superpowers",
-    "description": "DeepSeek Harness bundle for disciplined software work: a host-level skill catalog that ships the obra/superpowers v7.1.0 skills plus this project's own skills, loaded through the skill tool with using-superpowers as the entry point, and every top-level session starts with the using-superpowers bootstrap in its system prompt. This project also adds its own DSH capabilities on top of the shared skill text. Installing needs a profile restart, the packaged skills are read-only, and they rank below your own project and user skills, so a same-name skill you write still wins.",
+    "description": "DeepSeek Harness bundle for disciplined software work: a host-level skill catalog that ships the obra/superpowers v7.1.0 skills, with this project's own skills joining the same catalog as they land, loaded through the skill tool with using-superpowers as the entry point, and every top-level session starts with the using-superpowers bootstrap in its system prompt. The project also builds its own DSH capabilities on top of that shared skill text. Installing needs a profile restart, the packaged skills are read-only, and they rank below your own project and user skills, so a same-name skill you write still wins.",
     "detail": "docs/DETAIL.md"
   }
 }
