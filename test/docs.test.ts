@@ -43,4 +43,20 @@ describe('README', () => {
       assert.ok(known.has(anchor), `README links to a missing heading #${anchor}`)
     }
   })
+
+  it('lists every section in the contents', async () => {
+    const text = await readme()
+    const anchors = new Set(inPageAnchors(text))
+    const sections = [...text.matchAll(/^## (.+)$/gm)]
+      .map(match => slug(match[1] ?? ''))
+      .filter(section => section !== 'contents')
+    for (const section of sections) {
+      assert.ok(anchors.has(section), `the contents list is missing #${section}`)
+    }
+  })
+
+  it('keeps heading slugs unique', async () => {
+    const all = headings(await readme())
+    assert.equal(new Set(all).size, all.length, 'two headings share a slug')
+  })
 })
