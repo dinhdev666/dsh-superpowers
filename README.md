@@ -4,14 +4,16 @@
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A **DeepSeek Harness** (DSH) plugin bundle for disciplined software work. It
-gives every session in a profile a curated engineering skill catalog, opens the
-session with the `using-superpowers` bootstrap, and is the home of this
-project's own DSH skills and capabilities.
+gives every session in a profile a curated engineering skill catalog and opens
+the session with the `using-superpowers` bootstrap. The bundle owns its own DSH
+skills and capabilities; the shared skill text it derives from
+[obra/superpowers](https://github.com/obra/superpowers) is one input into it.
 
-- **Upstream skill set.** Ships the
+- **Skills from two sources.** The catalog holds the upstream-derived
   [obra/superpowers](https://github.com/obra/superpowers) v7.1.0 skills -
   test-driven development, systematic debugging, planning, code review, and
-  collaboration - as a host-level skill provider.
+  collaboration - and this project's own first-party skills, which register the
+  same way.
 - **Your skills still win.** The catalog registers at rank 550, below your
   project and user skill roots, so a skill you write with the same name takes
   precedence.
@@ -29,11 +31,11 @@ project's own DSH skills and capabilities.
 - [Requirements](#requirements)
 - [Install](#install)
 - [Verify](#verify)
-- [Skills](#skills)
+- [Capabilities](#capabilities)
 - [How it works](#how-it-works)
 - [Compatibility](#compatibility)
 - [First-party work](#first-party-work)
-- [Upstream sync](#upstream-sync)
+- [Upstream input](#upstream-input)
 - [Development](#development)
 - [Adding your own skill](#adding-your-own-skill)
 - [License and attribution](#license-and-attribution)
@@ -98,11 +100,15 @@ agent skill catalog and load with the `skill` tool, and a new top-level session
 starts with the `using-superpowers` bootstrap already in its system prompt. A
 session dispatched through `subagent` deliberately does not.
 
-## Skills
+## Capabilities
 
-These are the skills that come with the synced upstream release. A first-party
-skill this package adds joins the same catalog; see
-[First-party work](#first-party-work).
+The bundle gives a profile four things: a skill catalog, the session bootstrap,
+row configuration, and display metadata.
+
+### Skills in the catalog
+
+The upstream-derived skills, synced from `obra/superpowers` v7.1.0, are the
+first source:
 
 | Skill | Purpose |
 | --- | --- |
@@ -121,6 +127,60 @@ skill this package adds joins the same catalog; see
 | `using-git-worktrees` | Isolated workspaces for feature work |
 | `writing-skills` | Author and validate new skills |
 | `diagnosing-superpowers` | Read a session's transcripts on disk and report what went wrong |
+
+The second source is this project's own work. No first-party skill ships yet. A
+skill of this package is a normal member of the same catalog: it lives in
+`port/overrides/<kebab-name>/`, the sync replays it into the shipped tree, and it
+is listed here as it lands. [First-party work](#first-party-work) has the route
+and the rules.
+
+### Session bootstrap
+
+Every top-level session starts with the `using-superpowers` entry skill already
+in its system prompt, so the agent looks for an applicable skill before it acts.
+A session dispatched as a subagent deliberately receives empty text instead,
+because its parent has already authorized the design and approval cycle. The row
+option `bootstrap: false` withdraws the injection. [How
+it works](#how-it-works) has the mechanism.
+
+### Row configuration
+
+The `dsh-superpowers` row accepts two options:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `skillsDir` | the packaged `skills/` | Point the provider at another skill directory |
+| `bootstrap` | `true` | `false` withdraws the session bootstrap |
+
+### Display metadata
+
+Plugin Manager reads the bundle's display metadata without activating the
+plugin, so these files are part of the deliverable:
+
+- `locale/<language>.json` holds `meta.title`, `meta.description` (the
+  capability, where it appears, and the limitations the detail page shows), and
+  `meta.detail`. The bundle ships one locale per display language DSH offers -
+  `de`, `en`, `es`, `fr`, `ja`, `pt`, `ru`, `zh` - plus `vi` for Vietnamese.
+  The harness resolves a locale through the chain of prefixes of the display
+  language and then English, so `zh-CN` reads `locale/zh.json` and `pt-BR` reads
+  `locale/pt.json`. `vi` is beyond the languages DSH 0.3.0-rc.2 offers in its
+  UI, so it applies only when the display language resolves to `vi`.
+- `docs/DETAIL.<language>.md` is the detail document its locale's `meta.detail`
+  names (`docs/DETAIL.md` for English). Each is exactly one feature-image line
+  with localized alternative text, and the image is `docs/preview.svg`: an
+  original, text-free illustration of the feature - skills listed in an agent
+  skill catalog, with one loaded through the skill tool - shared by every
+  localized document.
+- `icon.svg` is exported as `./icon` and drawn by Plugin Manager at row and card
+  sizes.
+
+`docs/superpowers/` holds this project's internal design notes and
+implementation plans. The `files` negation in `package.json` keeps that
+directory out of the package, so the locale files, the detail documents, and the
+icon are the display assets that ship.
+
+`pnpm run compat` reads every locale back through the installed harness's own
+detail reader, so a locale that resolves to the wrong document fails the check.
 
 ## How it works
 
@@ -156,9 +216,6 @@ skill this package adds joins the same catalog; see
   [Rank precedence](#rank-precedence).
 - **Zero runtime dependencies.** Node built-ins only, so a DSH dependency change
   cannot break the plugin.
-- **Optional row config.** The row accepts `skillsDir` to point the provider at
-  another skill directory instead of the packaged `skills/`, and `bootstrap`
-  (`true` by default) to turn the session bootstrap off.
 
 ### Rank precedence
 
@@ -184,31 +241,6 @@ bundled DSH skill currently shares one of these 15 names, so the 550 against 600
 relationship changes nothing today. Rank decides a collision only *within* one
 layer: a skill registered by an agent preset's own scope is nearer, and wins
 outright regardless of rank.
-
-### Display resources
-
-Plugin Manager reads the bundle's display metadata without activating the
-plugin, so these files are part of the deliverable:
-
-- `locale/<language>.json` holds `meta.title`, `meta.description` (the
-  capability, where it appears, and the limitations the detail page shows), and
-  `meta.detail`. The bundle ships one locale per display language DSH offers -
-  `de`, `en`, `es`, `fr`, `ja`, `pt`, `ru`, `zh` - plus `vi` for Vietnamese.
-  The harness resolves a locale through the chain of prefixes of the display
-  language and then English, so `zh-CN` reads `locale/zh.json` and `pt-BR` reads
-  `locale/pt.json`. `vi` is beyond the languages DSH 0.3.0-rc.2 offers in its
-  UI, so it applies only when the display language resolves to `vi`.
-- `docs/DETAIL.<language>.md` is the detail document its locale's `meta.detail`
-  names (`docs/DETAIL.md` for English). Each is exactly one feature-image line
-  with localized alternative text, and the image is `docs/preview.svg`: an
-  original, text-free illustration of the feature - skills listed in an agent
-  skill catalog, with one loaded through the skill tool - shared by every
-  localized document.
-- `icon.svg` is exported as `./icon` and drawn by Plugin Manager at row and card
-  sizes.
-
-`pnpm run compat` reads every locale back through the installed harness's own
-detail reader, so a locale that resolves to the wrong document fails the check.
 
 ## Compatibility
 
@@ -253,10 +285,14 @@ first-party work where it belongs, and `pnpm run check` covers it:
   tests in `test/`.
 - **User-facing copy** - `locale/`, `docs/`, `README.md`, and `CONTRIBUTING.md`.
 
-A sync replaces the upstream-derived part of the tree only; a first-party skill
-survives it because it ships from the override layer.
+A sync replaces the upstream-derived part of the tree only, so a first-party
+skill survives it by shipping from the override layer.
 
-## Upstream sync
+## Upstream input
+
+Upstream supplies the shared skill text this package adapts, not this project's
+scope. Everything in the package outside the synced skill text is this project's
+own work.
 
 The synced release is recorded in `package.json` as `dsh.superpowersUpstream`
 (`v7.1.0`). Nothing fetches upstream at install time or at runtime. The generated
@@ -331,6 +367,9 @@ directly by Node, so they must use erasable syntax only - as `tsconfig.json`
 requires of `src/` as well. Node 24 or newer is required to run them, because
 type stripping is what makes them executable without a build step; the shipped
 `lib/` output runs on older Node.
+
+Design notes and implementation plans live under `docs/superpowers/`, which the
+`files` negation keeps out of the package.
 
 ## Adding your own skill
 
