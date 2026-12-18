@@ -8,10 +8,10 @@ new breakage. It is not a fresh review — the full review already happened.
 that the fix itself broke nothing.
 
 ```
-Subagent (general-purpose):
+subagent (DSH: no agent type; give description and prompt):
   description: "Re-review Task N fix round R"
-  model: [MODEL — REQUIRED: choose per SKILL.md Model Selection; an omitted
-         model silently inherits the session's most expensive one]
+  # provider/model: optional route pair from list_subagent_models. Omit both
+  # to inherit the configured or parent default; DSH has no capability tiers.
   prompt: |
     You are re-reviewing one task's fix round. A previous review produced
     findings; an implementer has attempted to fix them. Your job is to

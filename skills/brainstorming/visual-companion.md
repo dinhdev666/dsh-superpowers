@@ -4,30 +4,41 @@ Browser-based visual brainstorming companion for showing mockups, diagrams, and 
 
 ## Platform notes (DeepSeek Harness)
 
-The companion server is `scripts/server.cjs` - plain Node.js, so it runs
-anywhere Node runs, including Windows. The `start-server.sh` /
-`stop-server.sh` helpers are bash-only, and on Windows `bash` may resolve to
-the WSL stub rather than Git Bash; prefer the Node server there.
+Resolve helper paths from the `brainstorming` skill's base directory
+(the `skill` tool reports it as "Base directory for this skill"). The
+flags `--project-dir`, `--open`, and `--foreground` belong to the
+`scripts/start-server.sh` launcher; `scripts/server.cjs` reads
+`BRAINSTORM_*` environment variables and does not parse command-line flags.
 
-- Start it through your shell tool (`pwsh` on Windows, `bash` on POSIX) with
-  `run_in_background: true`, so it survives across conversation turns:
+- Start it as a DSH background job (`run_in_background: true`), so it
+  survives across conversation turns. On POSIX:
 
   ```sh
-  node scripts/server.cjs --project-dir <path> --open
+  bash "<brainstorming-skill-dir>/scripts/start-server.sh" \
+    --project-dir "$PWD" --open --foreground
   ```
 
-  If your environment reaps background processes, run it in the foreground
-  (`--foreground`) and let the shell tool's background mechanism own it.
-- Read the URL from `$STATE_DIR/server-info`, or from the JSON the server
-  prints on startup.
-- Stop it with `job_kill` on the background job, or by killing the process.
+  On Windows call Git for Windows' `bash.exe` explicitly from `pwsh`;
+  ```powershell
+  & 'C:\Program Files\Git\bin\bash.exe' "<brainstorming-skill-dir>/scripts/start-server.sh" `
+    --project-dir $PWD --open --foreground
+  ```
+
+- The launcher prints startup JSON with `url`, `screen_dir`, and `state_dir`.
+  Save those values in the conversation or plan ledger. `$STATE_DIR` is not
+  exported into later DSH shell calls.
+- If you did not capture stdout, read
+  `<project>/.superpowers/brainstorm/<session>/state/server-info`.
+- Stop it with `job_kill` on the background job, or with the
+  `scripts/stop-server.sh` helper.
 - Restart it with the same `--project-dir`: it reuses the port, so an open
   tab reconnects on its own.
 
 The per-platform section below documents Claude Code, Codex, Gemini CLI,
 Copilot CLI, and Cursor launch recipes. On DSH use the commands above; where
-a recipe sets `run_in_background: true` (or an equivalent) on its "Bash" or
-"Shell" tool call, that means the `pwsh` tool here, or `bash` on POSIX.
+a recipe sets `run_in_background: true` on its shell tool, use the `pwsh`
+tool on Windows or `bash` on POSIX. Do not pass `--project-dir` or `--open`
+directly to `server.cjs`.
 
 ## When to Use
 

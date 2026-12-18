@@ -3,10 +3,10 @@
 Use this template when dispatching an implementer subagent.
 
 ```
-Subagent (general-purpose):
+subagent (DSH: no agent type; give description and prompt):
   description: "Implement Task N: [task name]"
-  model: [MODEL — REQUIRED: choose per SKILL.md Model Selection; an omitted
-         model silently inherits the session's most expensive one]
+  # provider/model: optional route pair from list_subagent_models. Omit both
+  # to inherit the configured or parent default; DSH has no capability tiers.
   prompt: |
     You are implementing Task N: [task name]
 

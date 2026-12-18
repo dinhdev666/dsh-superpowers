@@ -5,7 +5,7 @@
  */
 
 import {
-  discoverSkills,
+  discoverSkillsObservation,
   locatorOf,
   readSkillDirectory,
   toSummary,
@@ -16,6 +16,7 @@ import type {
   SkillDefinition,
   SkillLookupOptions,
   SkillProvider,
+  SkillProviderObservation,
 } from './types.ts'
 
 /**
@@ -42,8 +43,8 @@ export function createSkillProvider(options: SkillProviderOptions): SkillProvide
   }
   return {
     name: providerName,
-    async list(lookup: SkillLookupOptions): Promise<readonly SkillCandidate[]> {
-      return await discoverSkills({ ...discoverOptions, signal: lookup.signal })
+    async list(lookup: SkillLookupOptions): Promise<readonly SkillCandidate[] | SkillProviderObservation> {
+      return await discoverSkillsObservation({ ...discoverOptions, signal: lookup.signal })
     },
     async get(
       candidate: SkillCandidate,

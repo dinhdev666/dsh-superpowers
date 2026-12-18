@@ -84,18 +84,18 @@ The tree at the time of writing:
 | --- | --- |
 | Skill directories | 15 upstream, 0 first-party |
 | Files | 75 |
-| Total bytes | 460,974 |
+| Total bytes | 468,653 |
 | Synced upstream | v7.1.0 |
-| Adaptations | 17 of 17 (11 rewritten from upstream text, 6 upstream had already adopted) |
+| Adaptations | 47 of 47 (41 rewritten from upstream text, 6 upstream had already adopted) |
 
 The first-party count grows as this project's own skills land: each one adds a
 directory, its files, and its bytes to this table. Every number here is
 re-measured rather than assumed.
 
 The adaptations cover the upstream text that names another harness, another
-harness's home directory or skills directory, or a bare helper path, plus two
-platform notes: the visual companion's launch recipe, and the `CLAUDE.md`
-testing reference, which on DSH addresses `AGENTS.md`.
+harness's home directory or skills directory, or a bare helper path, plus
+platform notes for the visual companion launcher, `CLAUDE.md` testing,
+worktree tools, diagnosing paths and transcripts, and inline execution.
 
-The largest `SKILL.md` is `executing-plans` at 19,957 bytes, below the
+The largest `SKILL.md` is `executing-plans` at 19,967 bytes, below the
 20,000-byte ceiling upstream's own skill-size check enforces.

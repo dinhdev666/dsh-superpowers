@@ -15,7 +15,7 @@ import { PACKAGED_SKILL_RANK, type PluginContext } from './types.ts';
 /** The plugin row id and the provider name it registers. */
 export declare const name = "dsh-superpowers";
 /** The registry services this plugin consumes. */
-export declare const inject: readonly ["skills", "systemPrompt"];
+export declare const inject: readonly ["skills"];
 /** Options the bundle row may carry. */
 export interface Config {
     /** Override the packaged skill directory. Defaults to `<package>/skills`. */
@@ -27,6 +27,27 @@ export interface Config {
      */
     bootstrap?: boolean;
 }
+/** A compile-time-free Standard Schema result, the shape DSH validates rows with. */
+interface ConfigIssue {
+    readonly message: string;
+    readonly path?: readonly (string | number)[];
+}
+interface ConfigValidation {
+    readonly value?: Config;
+    readonly issues?: readonly ConfigIssue[];
+}
+interface ConfigSchema {
+    readonly '~standard': {
+        readonly version: 1;
+        readonly vendor: string;
+        readonly validate: (value: unknown) => ConfigValidation;
+    };
+}
+/**
+ * Runtime schema for the row options. DSH reads this export before activating
+ * the plugin; without it, a mistyped `bootstrap` would be silently ignored.
+ */
+export declare const Config: ConfigSchema;
 /**
  * Register the packaged superpowers provider on `ctx.skills`, then the session
  * bootstrap section on `ctx.systemPrompt`.
@@ -47,7 +68,8 @@ export { BOOTSTRAP_ORDER, BOOTSTRAP_SECTION_NAME, composeBootstrap } from './boo
 export type { SkillProvider, SkillCandidate, SkillDefinition } from './types.ts';
 declare const _default: {
     name: string;
-    inject: readonly ["skills", "systemPrompt"];
+    inject: readonly ["skills"];
+    Config: ConfigSchema;
     apply: typeof apply;
 };
 export default _default;

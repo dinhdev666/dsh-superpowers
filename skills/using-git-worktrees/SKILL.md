@@ -5,6 +5,16 @@ description: Use when starting feature work that needs isolation from current wo
 
 # Using Git Worktrees
 
+> **DeepSeek Harness note.** When the profile mounts `enter_worktree`, use
+> `enter_worktree({ name: "<branch>", from: "<START_HEAD>" })` instead of
+> `git worktree add`. It moves this session's cwd to the new worktree;
+> verify `git rev-parse HEAD` against `START_HEAD` before setup. Use
+> `exit_worktree()` to return to the source checkout; it leaves the worktree
+> and branch in place, so cleanup remains explicit. DSH shell calls are
+> stateless: record `START_HEAD` and the worktree path in the ledger, then
+> pass `workdir` or use `git -C <path>` on every later call instead of
+> relying on `cd` or exported variables.
+
 ## Overview
 
 Ensure work happens in an isolated workspace. Prefer your platform's native worktree tools. Fall back to manual git worktrees only when no native tool is available.

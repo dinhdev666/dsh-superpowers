@@ -379,7 +379,13 @@ if (located) {
           }
         }
         built = await import(pathToFileURL(libEntry).href)
-        built.apply({ skills: ctx.skills, systemPrompt: systemPromptStub, logger: { warn: (message: string) => { warnings.push(message) } } })
+        // Provide the optional prompt service through Cordis so the plugin
+        // exercises its real nested `ctx.inject`, not a direct apply() call that
+        // bypasses the dependency contract.
+        ctx.provide('systemPrompt', systemPromptStub)
+        ctx.logger = { warn: (message: string) => { warnings.push(message) } }
+        await ctx.plugin(built)
+        await new Promise(resolve => setTimeout(resolve, 20))
 
         const summaries = await ctx.skills.list({})
         if (summaries.length === 0) fail('the real registry listed 0 skills from this plugin')
@@ -401,9 +407,12 @@ if (located) {
           fail(`lib/index.js exports BOOTSTRAP_ORDER=${String(built.BOOTSTRAP_ORDER)}, expected ${BOOTSTRAP_ORDER}`)
         }
         const injected = Array.isArray(built.inject) ? built.inject : []
-        const missingInject = ['skills', 'systemPrompt'].filter((service) => !injected.includes(service))
+        const missingInject = ['skills'].filter((service) => !injected.includes(service))
         if (missingInject.length > 0) {
           fail(`lib/index.js inject is ${JSON.stringify(built.inject)}; it must name ${missingInject.join(' and ')}`)
+        }
+        if (built.Config?.['~standard']?.version !== 1) {
+          fail('lib/index.js must export the row Config as a version-1 Standard Schema')
         }
 
         const found = registeredSections.filter((section) => section?.name === BOOTSTRAP_SECTION_NAME)
@@ -429,15 +438,26 @@ if (located) {
               const detail = warnings.length > 0 ? `warnings: ${warnings.join('; ')}` : 'no warning was logged'
               fail(`'${BOOTSTRAP_SECTION_NAME}' provider must yield text containing "${BOOTSTRAP_MARKER}" for a top-level session (${detail})`)
             }
-            // Both markers of a dispatched session must withdraw the section.
+            // Dispatch classification uses origin, with depth as the fallback.
             const childContexts: [string, any][] = [
-              ['delegationDepth: 1', { session: { header: { delegationDepth: 1 } } }],
-              ["parentSession: 'x'", { session: { header: { parentSession: 'x' } } }]
+              ["origin: 'subagent'", { session: { header: { origin: 'subagent' } } }],
+              ['delegationDepth: 1', { session: { header: { delegationDepth: 1 } } }]
             ]
             for (const [label, childContext] of childContexts) {
               const child = provider(childContext)
               if (child !== '') {
                 fail(`'${BOOTSTRAP_SECTION_NAME}' provider must yield '' for a subagent session (${label}), not ${JSON.stringify(child).slice(0, 40)}`)
+              }
+            }
+            const topLevelContexts: [string, any][] = [
+              ["origin: 'side' with parentSession", { session: { header: { origin: 'side', parentSession: 'session-1' } } }],
+              ["origin: 'rewind' with parentSession", { session: { header: { origin: 'rewind', parentSession: 'session-1' } } }],
+              ['historical fork with parentSession only', { session: { header: { parentSession: 'session-1' } } }]
+            ]
+            for (const [label, topLevelContext] of topLevelContexts) {
+              const topLevel = provider(topLevelContext)
+              if (typeof topLevel !== 'string' || !topLevel.includes(BOOTSTRAP_MARKER)) {
+                fail(`'${BOOTSTRAP_SECTION_NAME}' provider must keep the bootstrap for a top-level session (${label})`)
               }
             }
           }

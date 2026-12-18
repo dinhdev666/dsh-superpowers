@@ -66,6 +66,15 @@ describe('discoverSkills', () => {
     assert.match(warnings[0] ?? '', /unreadable/)
   })
 
+  it('marks an unreadable root as incomplete instead of confirmed empty', async () => {
+    const provider = createSkillProvider({ root: join(root, 'missing') })
+    const listed = await provider.list({})
+    assert.ok('candidates' in listed)
+    if (!('candidates' in listed)) return
+    assert.deepEqual(listed.candidates, [])
+    assert.equal(listed.complete, false)
+  })
+
   it('stops on an aborted signal', async () => {
     const controller = new AbortController()
     controller.abort()

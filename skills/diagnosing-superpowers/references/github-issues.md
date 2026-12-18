@@ -1,5 +1,11 @@
 # GitHub issues
 
+> **DeepSeek Harness note.** This bundle is independent of
+> obra/superpowers. File DSH bundle or integration defects at
+> `dinhdev666/dsh-superpowers`; substitute that repository in the
+> commands below. Use `obra/superpowers` only when the evidence points to
+> the shared upstream skill text rather than this bundle.
+
 Use `gh` when it is installed and authenticated; it handles auth, rate
 limits, and JSON. Fall back to the public API with curl, then to a URL
 your partner opens.

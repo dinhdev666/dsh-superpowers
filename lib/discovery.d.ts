@@ -8,7 +8,7 @@
  * @module dsh-superpowers/discovery
  */
 import { type SkillFrontmatter } from './frontmatter.ts';
-import { type HostLogger, type SkillCandidate, type SkillSummary } from './types.ts';
+import { type HostLogger, type SkillCandidate, type SkillProviderObservation, type SkillSummary } from './types.ts';
 /** A skill directory whose document has been read and validated. */
 export interface SkillRecord {
     readonly frontmatter: SkillFrontmatter;
@@ -42,6 +42,12 @@ export declare function readSkillDirectory(directory: string, logger?: HostLogge
  * @returns candidates sorted by name, empty when the root is unreadable.
  */
 export declare function discoverSkills(options: DiscoverOptions): Promise<readonly SkillCandidate[]>;
+/**
+ * Discover skills and report whether the root was readable. DSH retries and
+ * skips negative caching when `complete` is false, so an unreadable configured
+ * root must not masquerade as a confirmed empty catalog.
+ */
+export declare function discoverSkillsObservation(options: DiscoverOptions): Promise<SkillProviderObservation>;
 /**
  * Build the catalog fields a candidate and a loaded definition share, so both
  * paths describe the same skill identically.

@@ -1,5 +1,10 @@
 # Skill authoring best practices
 
+> **DeepSeek Harness note.** This is upstream Anthropic guidance, not DSH
+> runtime documentation. Tool names, installation steps, model tiers, and
+> compaction behavior may differ. Use `../../using-superpowers/references/dsh-tools.md`
+> and this package's `pnpm run verify` for DSH facts.
+
 > Learn how to write effective Skills that agents can discover and use successfully.
 
 Good Skills are concise, well-structured, and tested with real usage. This guide provides practical authoring decisions to help you write Skills that agents can discover and use effectively.
