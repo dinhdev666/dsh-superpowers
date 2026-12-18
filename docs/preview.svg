@@ -1,39 +1,66 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" fill="none">
   <defs>
-    <linearGradient id="dsh-superpowers-preview-accent" x1="100" y1="64" x2="560" y2="244" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#8FA8FF" />
-      <stop offset="1" stop-color="#4A56D8" />
+    <linearGradient id="dsh-preview-bolt" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#67C7FE" />
+      <stop offset="0.52" stop-color="#5D8BF4" />
+      <stop offset="1" stop-color="#4A5FE0" />
+    </linearGradient>
+    <linearGradient id="dsh-preview-title" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#67C7FE" />
+      <stop offset="1" stop-color="#4A5FE0" />
+    </linearGradient>
+    <linearGradient id="dsh-preview-active" x1="62" y1="150" x2="220" y2="166" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#67C7FE" />
+      <stop offset="1" stop-color="#4A5FE0" />
+    </linearGradient>
+    <linearGradient id="dsh-preview-flow" x1="232" y1="158" x2="384" y2="158" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#67C7FE" />
+      <stop offset="0.5" stop-color="#6B8DF5" />
+      <stop offset="1" stop-color="#4A5FE0" />
     </linearGradient>
   </defs>
 
-  <rect x="48" y="64" width="240" height="180" rx="16" stroke="#8F9AD8" stroke-width="2" />
-  <rect x="64" y="78" width="34" height="34" rx="10" fill="url(#dsh-superpowers-preview-accent)" />
-  <path d="M9.5 12.5 15 18 9.5 23.5" transform="translate(69.975 78.8) scale(0.9)" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  <rect x="30" y="54" width="224" height="192" rx="18" fill="#7FA8FF" fill-opacity="0.08" stroke="#7FA8FF" stroke-opacity="0.55" stroke-width="1.5" />
+  <rect x="50" y="72" width="102" height="10" rx="5" fill="url(#dsh-preview-title)" />
+  <rect x="50" y="89" width="68" height="6" rx="3" fill="#7FA8FF" fill-opacity="0.62" />
+  <path d="M50 110H234" stroke="#7FA8FF" stroke-opacity="0.35" stroke-width="1.5" />
 
-  <circle cx="70" cy="132" r="4.5" fill="#A9B2E4" />
-  <rect x="84" y="128" width="150" height="8" rx="4" fill="#A9B2E4" />
-  <circle cx="70" cy="157" r="4.5" fill="#A9B2E4" />
-  <rect x="84" y="153" width="120" height="8" rx="4" fill="#A9B2E4" />
+  <circle cx="60" cy="128" r="4.5" fill="#51CFDB" fill-opacity="0.85" />
+  <rect x="76" y="124" width="116" height="8" rx="4" fill="#7FA8FF" fill-opacity="0.55" />
 
-  <rect x="58" y="168" width="222" height="22" rx="8" fill="#5F6FDC" fill-opacity="0.18" />
-  <circle cx="70" cy="182" r="4.5" fill="url(#dsh-superpowers-preview-accent)" />
-  <rect x="84" y="178" width="170" height="8" rx="4" fill="url(#dsh-superpowers-preview-accent)" />
+  <rect x="40" y="141" width="204" height="34" rx="10" fill="#7FA8FF" fill-opacity="0.2" stroke="#7FA8FF" stroke-opacity="0.55" />
+  <circle cx="60" cy="158" r="5" fill="url(#dsh-preview-active)" />
+  <rect x="76" y="154" width="142" height="8" rx="4" fill="url(#dsh-preview-active)" />
 
-  <circle cx="70" cy="207" r="4.5" fill="#A9B2E4" />
-  <rect x="84" y="203" width="140" height="8" rx="4" fill="#A9B2E4" />
-  <circle cx="70" cy="232" r="4.5" fill="#A9B2E4" />
-  <rect x="84" y="228" width="160" height="8" rx="4" fill="#A9B2E4" />
+  <circle cx="60" cy="190" r="4.5" fill="#6F8FF2" fill-opacity="0.9" />
+  <rect x="76" y="186" width="96" height="8" rx="4" fill="#7FA8FF" fill-opacity="0.55" />
+  <circle cx="60" cy="220" r="4.5" fill="#7FA8FF" fill-opacity="0.72" />
+  <rect x="76" y="216" width="110" height="8" rx="4" fill="#7FA8FF" fill-opacity="0.55" />
 
-  <path d="M296 178H344" stroke="#7B86D8" stroke-width="2.5" stroke-linecap="round" />
-  <path d="M336 171 345 178 336 185" stroke="#7B86D8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+  <rect x="386" y="54" width="224" height="192" rx="18" fill="#7FA8FF" fill-opacity="0.08" stroke="#7FA8FF" stroke-opacity="0.55" stroke-width="1.5" />
+  <rect x="406" y="72" width="102" height="10" rx="5" fill="url(#dsh-preview-title)" />
+  <rect x="406" y="89" width="70" height="6" rx="3" fill="#7FA8FF" fill-opacity="0.62" />
+  <circle cx="574" cy="82" r="10" fill="#51CFDB" fill-opacity="0.16" />
+  <path d="M569.5 82.2 572.8 85.3 578.8 78.8" stroke="#51CFDB" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M406 110H590" stroke="#7FA8FF" stroke-opacity="0.35" stroke-width="1.5" />
 
-  <rect x="356" y="64" width="236" height="180" rx="16" stroke="#8F9AD8" stroke-width="2" />
-  <circle cx="386" cy="98" r="13" fill="url(#dsh-superpowers-preview-accent)" />
-  <path d="M24 10.5 18.5 19.5h4.3L21.5 25.5 27.5 16.5h-4.3Z" transform="translate(367.6 83.6) scale(0.8)" fill="#FFFFFF" />
+  <rect x="406" y="142" width="168" height="8" rx="4" fill="#7FA8FF" fill-opacity="0.75" />
+  <rect x="406" y="166" width="150" height="8" rx="4" fill="#7FA8FF" fill-opacity="0.55" />
+  <rect x="406" y="186" width="164" height="8" rx="4" fill="#7FA8FF" fill-opacity="0.55" />
+  <rect x="406" y="206" width="120" height="8" rx="4" fill="#7FA8FF" fill-opacity="0.55" />
+  <rect x="406" y="224" width="68" height="10" rx="5" fill="url(#dsh-preview-title)" fill-opacity="0.9" />
 
-  <rect x="408" y="93" width="120" height="10" rx="5" fill="#AEB7E8" />
-  <rect x="372" y="126" width="196" height="8" rx="4" fill="#9AA4E0" />
-  <rect x="372" y="148" width="176" height="8" rx="4" fill="#9AA4E0" />
-  <rect x="372" y="170" width="188" height="8" rx="4" fill="#9AA4E0" />
-  <rect x="372" y="206" width="72" height="14" rx="7" fill="url(#dsh-superpowers-preview-accent)" />
+  <path d="M244 158H382" stroke="url(#dsh-preview-flow)" stroke-width="2.5" stroke-linecap="round" />
+  <path d="M374 149 383 158 374 167" stroke="#4A5FE0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="320" cy="158" r="40" fill="none" stroke="url(#dsh-preview-flow)" stroke-opacity="0.28" stroke-width="1.5" />
+  <path d="M345 124A40 40 0 0 1 359 145" stroke="#51CFDB" stroke-width="2.2" stroke-linecap="round" />
+  <g transform="translate(320 158) scale(0.8) translate(-320 -158)">
+    <rect x="292" y="130" width="56" height="56" rx="16" fill="url(#dsh-preview-bolt)" />
+    <g transform="translate(302 140)">
+      <g transform="translate(18 18) scale(0.86) translate(-18 -18)">
+        <path d="M20.4 6.9 11.4 19.1h5.1l-2.8 10.1 9.8-13.3h-5.4L20.4 6.9Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round" />
+        <path d="M25.3 8.2 27.3 5.9M26.8 12.4h2.8" stroke="#A9F3F0" stroke-width="2" stroke-linecap="round" />
+      </g>
+    </g>
+  </g>
 </svg>
