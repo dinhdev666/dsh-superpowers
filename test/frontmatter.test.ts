@@ -67,6 +67,18 @@ describe('parseSkillDocument', () => {
     assert.match(parsed.ok ? '' : parsed.reason, /must be a boolean/)
   })
 
+  it('rejects legacy invocation keys the DSH provider rejects', () => {
+    for (const [legacy, canonical] of [
+      ['disableModelInvocation', 'disable-model-invocation'],
+      ['modelInvocable', 'disable-model-invocation'],
+      ['userInvocable', 'user-invocable'],
+    ]) {
+      const parsed = parseSkillDocument(document(`name: a\ndescription: d\n${legacy}: true`))
+      assert.equal(parsed.ok, false)
+      assert.match(parsed.ok ? '' : parsed.reason, new RegExp(`${legacy}.*${canonical}`))
+    }
+  })
+
   it('rejects a document without frontmatter', () => {
     const parsed = parseSkillDocument('# Just a body\n')
     assert.equal(parsed.ok, false)
@@ -94,5 +106,49 @@ describe('parseSkillDocument', () => {
     const crlf = document('name: a\ndescription: d').replace(/\n/g, '\r\n')
     const parsed = parseSkillDocument(crlf)
     assert.equal(parsed.ok, true)
+  })
+
+  it('reads folded and literal block scalars', () => {
+    const folded = parseSkillDocument(
+      document('name: a\ndescription: >\n  Use when the first line\n  continues without a break.'),
+    )
+    assert.equal(folded.ok, true)
+    if (!folded.ok) return
+    assert.equal(folded.frontmatter.description.trim(), 'Use when the first line continues without a break.')
+
+    const literal = parseSkillDocument(
+      document('name: a\ndescription: |\n  First line.\n  Second line.'),
+    )
+    assert.equal(literal.ok && literal.frontmatter.description.trim(), 'First line.\nSecond line.')
+  })
+
+  it('reads quoted values that continue on indented lines', () => {
+    const parsed = parseSkillDocument(
+      document('name: a\ndescription: "Use when alpha\n  and beta both apply."'),
+    )
+    assert.equal(parsed.ok && parsed.frontmatter.description, 'Use when alpha and beta both apply.')
+
+    const single = parseSkillDocument(
+      document("name: a\ndescription: 'It''s a skill\n  with a continuation.'"),
+    )
+    assert.equal(single.ok && single.frontmatter.description, "It's a skill with a continuation.")
+  })
+
+  it('ignores a comment after a quoted value', () => {
+    const parsed = parseSkillDocument(
+      document('name: a\ndescription: "Quoted text" # why this skill exists'),
+    )
+    assert.equal(parsed.ok && parsed.frontmatter.description, 'Quoted text')
+  })
+
+  it('keeps nested metadata from overriding top-level fields', () => {
+    const parsed = parseSkillDocument(
+      document('name: a\ndescription: d\nmetadata:\n  name: wrong\n  owner: team'),
+    )
+    assert.equal(parsed.ok, true)
+    if (!parsed.ok) return
+    assert.equal(parsed.frontmatter.name, 'a')
+    assert.equal(parsed.frontmatter.description, 'd')
+    assert.deepEqual(parsed.frontmatter.metadata, { name: 'wrong', owner: 'team' })
   })
 })

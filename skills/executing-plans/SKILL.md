@@ -50,11 +50,11 @@ those, stop and ask.
 
 - You have a plan from writing-plans and your human partner chose inline
   (Native) execution at the handoff.
-- No subagent tool is available in this session, or your human partner
-  chose Native. On the DeepSeek Harness `subagent` / `subagent_fork`
-  normally ARE available (see `../using-superpowers/references/dsh-tools.md`),
-  so prefer subagent-driven-development; run the plan here when the work
-  must stay in one context. Never fabricate a dispatch.
+- No subagent tool is available in this session. On the DeepSeek Harness
+  `subagent` / `subagent_fork` are normally available (see
+  `../using-superpowers/references/dsh-tools.md`); use this inline path when
+  your human partner chose Native or the work must stay in one context.
+  Honor that choice; never fabricate a dispatch.
 - Tasks are mostly independent — the same precondition as
   subagent-driven-development.
 
@@ -271,9 +271,9 @@ package path, the plan and spec paths, the plan's Review Focus section
 verbatim if it has one (the input classes and failure modes the plan's
 tests do not exercise — the reviewer checks each deliberately), and a
 pointer to the ledger's `Ruling:` lines so it can weigh the calls you
-made. Specify the model
-explicitly; an omitted model inherits the session's, which may not be the
-most capable. This is the one fresh context the whole run buys. Do not
+made. On DSH, choose a returned `provider` + `model` route from
+`list_subagent_models` when available, or omit both to inherit the default.
+This is the one fresh context the whole run buys. Do not
 skip it, and do not replace it with your own read of the diff.
 
 **Without a subagent tool:** read code-reviewer.md and perform that review

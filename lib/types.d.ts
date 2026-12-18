@@ -104,10 +104,19 @@ export interface PromptSession {
 }
 /** Session header fields that mark a session as dispatched work. */
 export interface PromptSessionHeader {
-    /** Present on a session created by `subagent` / `subagent_fork`. */
+    /**
+     * Source session for a side conversation, rewind child, or subagent. Presence
+     * alone does not classify the session as dispatched work.
+     */
     readonly parentSession?: unknown;
     /** 1 for a dispatched child session, absent for a top-level one. */
     readonly delegationDepth?: number;
+    /**
+     * DSH product classification. Only `subagent` marks dispatched work; `side`
+     * and `rewind` children are user-facing sessions and still receive the
+     * controller bootstrap.
+     */
+    readonly origin?: 'subagent' | 'side' | 'rewind' | (string & {});
 }
 /** Context handed to every prompt provider for one assembly. */
 export interface AssembleContext {
@@ -148,4 +157,9 @@ export interface PluginContext {
     readonly skills: SkillProviderRegistry;
     readonly systemPrompt?: SystemPromptRegistry;
     readonly logger?: HostLogger;
+    /**
+     * Cordis nested-injection helper. The plugin uses it to wait for the optional
+     * `systemPrompt` service without making the skill catalog depend on it.
+     */
+    readonly inject?: (services: readonly string[], callback: (context: PluginContext) => void) => unknown;
 }

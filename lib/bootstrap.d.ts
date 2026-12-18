@@ -8,8 +8,8 @@
  * shapes behaviour while it is always present. The upstream porting guide calls
  * that injection the whole integration and "the one non-negotiable capability".
  *
- * DSH has no shell hooks, so the supported equivalent is a system-prompt
- * section: the text is admitted into the session log as a system message and
+ * This bundle does not rely on a shell hook, so the supported equivalent is a
+ * system-prompt section: the text is admitted into the session log as a system message and
  * re-rendered from it on resume, which is what makes the bootstrap durable
  * rather than a per-turn reminder. Sections whose provider returns empty text
  * are withdrawn, which is how a subagent session skips the bootstrap: upstream

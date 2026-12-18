@@ -34,17 +34,26 @@ limitation and ask for the missing path, export, or identifying detail.
 
 Verified in this environment; confirm it against the records you actually read.
 
-- Transcripts: `$DSH_HOME/sessions/<slugified-cwd>/session-<uuid>/session*.jsonl.zstd`
-  (`$DSH_HOME` defaults to `~/.dsh`). The slug is the working directory with
-  separators and non-alphanumeric characters folded to `-`, wrapped in `--`.
-- Child sessions — work dispatched through `subagent` / `subagent_fork` — are
-  peer directories under the same slug whose header record carries
-  `delegationDepth: 1`.
+- Transcripts: `$DSH_HOME/sessions/<project-key>/<session-id>/session*.jsonl.zstd`
+  (`$DSH_HOME` defaults to `~/.dsh`). The project key is the working
+  directory with separators replaced by `-`, unsafe code units escaped as
+  `~XXXX`, and the whole key wrapped in `--`; `_no-cwd` is used when the
+  session recorded no working directory.
+- `<session-id>` is the exact directory name. A top-level session normally
+  uses `session-<uuid>`; a delegated child uses a bare `<uuid>`. Enumerate
+  **every** child directory and classify by the first record, never by the
+  `session-` prefix.
+- The first record is `type: "session"`. Unlike later records, its fields are
+  at top level: `version`, `id`, `cwd`, `isSeeded`, `delegationDepth`, and
+  optional `origin` / `parentSession`. A dispatched child has
+  `origin: "subagent"` and `delegationDepth: 1`; `parentSession` alone does
+  not identify dispatched work because side conversations and rewind
+  children also carry it.
 - The schema version is in the filename (`session.v4.jsonl.zstd`; older files
   are `session.v3.jsonl.zstd` or `session.jsonl.zstd`). Read the header
   record's `version` instead of guessing from the name.
 - Each file is a concatenation of independent zstd frames, and the `zstd` CLI
-  is usually absent. See `../using-superpowers/references/dsh-tools.md` for the
+  is usually absent. See `../../using-superpowers/references/dsh-tools.md` for the
   frame-by-frame Node decompression command.
 - Records are JSON lines carrying `type`, `seq`, `time`, and `data`. Establish
   what each type means from the records themselves — never import a meaning

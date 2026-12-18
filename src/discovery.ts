@@ -17,6 +17,7 @@ import {
   SKILL_SOURCE,
   type HostLogger,
   type SkillCandidate,
+  type SkillProviderObservation,
   type SkillResourceBase,
   type SkillSummary,
 } from './types.ts'
@@ -78,6 +79,17 @@ export async function readSkillDirectory(
  * @returns candidates sorted by name, empty when the root is unreadable.
  */
 export async function discoverSkills(options: DiscoverOptions): Promise<readonly SkillCandidate[]> {
+  return (await discoverSkillsObservation(options)).candidates
+}
+
+/**
+ * Discover skills and report whether the root was readable. DSH retries and
+ * skips negative caching when `complete` is false, so an unreadable configured
+ * root must not masquerade as a confirmed empty catalog.
+ */
+export async function discoverSkillsObservation(
+  options: DiscoverOptions,
+): Promise<SkillProviderObservation> {
   const { root, provider, logger, signal } = options
   const rank = options.rank ?? PACKAGED_SKILL_RANK
   let entries
@@ -85,18 +97,21 @@ export async function discoverSkills(options: DiscoverOptions): Promise<readonly
     entries = await readdir(root, { withFileTypes: true })
   } catch {
     logger?.warn(`dsh-superpowers: skill root ${root} is unreadable; no skills discovered`)
-    return []
+    return { candidates: [], complete: false }
   }
   const candidates: SkillCandidate[] = []
   for (const entry of entries) {
-    if (signal?.aborted === true) break
+    if (signal?.aborted === true) return { candidates, complete: false }
     if (!entry.isDirectory()) continue
     const directory = join(root, entry.name)
     const record = await readSkillDirectory(directory, logger)
     if (record === undefined) continue
     candidates.push(toCandidate(record, provider, rank))
   }
-  return candidates.sort((left, right) => left.name.localeCompare(right.name))
+  return {
+    candidates: candidates.sort((left, right) => left.name.localeCompare(right.name)),
+    complete: true,
+  }
 }
 
 /** Build the catalog entry for one record. */

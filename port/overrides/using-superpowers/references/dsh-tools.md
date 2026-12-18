@@ -2,7 +2,7 @@
 
 This is the DeepSeek Harness platform reference for these skills. Read this file
 when a skill mentions a tool, hook, or mechanism that does not exist on this
-harness — the equivalent lives here.
+harness - the equivalent lives here.
 
 ## How skills are invoked here
 
@@ -11,102 +11,167 @@ BEFORE acting:
 
 - `skill(name: "brainstorming")` loads the skill body into context with the
   same `<skill_content>` framing the catalog advertises.
-- The catalog lists every available skill with its `whenToUse` guidance.
-  Superpowers skills are discoverable under their bare names (`brainstorming`,
-  `writing-plans`, `systematic-debugging`, ...).
-- A user can also invoke a user-invocable skill directly by typing its bare
-  name as a slash command (`/brainstorming`), which the harness expands into
-  the same `<skill_content>` framing without a model turn.
+- The catalog shows each skill's `name` and `description` (capped at 500
+  characters by default). `whenToUse` is carried by the registry but is not
+  rendered in the model catalog. Superpowers skills use bare names
+  (`brainstorming`, `writing-plans`, `systematic-debugging`, ...).
+- A user can invoke any user-invocable skill by putting `/name` in a direct
+  message, for example `/brainstorming`. The harness injects the same
+  `<skill_content>` block; do not load that skill again.
 
 ## The session bootstrap (you are in it)
 
 Upstream superpowers injects `using-superpowers` at session start with a
-`SessionStart` hook; DSH has no shell hooks, so this bundle does the same thing
-through a system-prompt section named `superpowers:bootstrap`. Every top-level
-session therefore starts with the full `using-superpowers` body already loaded:
+`SessionStart` hook. This bundle does not use a shell hook: it registers a
+system-prompt section named `superpowers:bootstrap`. Every top-level session
+therefore starts with the full `using-superpowers` body already loaded:
 
 - Do not call the `skill` tool for `using-superpowers`; it is already in
   context and is marked that way.
 - A session dispatched through `subagent` / `subagent_fork` does **not** carry
   the bootstrap, deliberately: a worker must not restart the design or approval
   cycle its parent already authorized. Workers still see every skill in the
-  catalog.
+  catalog, and the retained `<SUBAGENT-STOP>` block tells a worker that loads
+  `using-superpowers` explicitly to ignore it.
+- DSH classifies a dispatched child by `origin: "subagent"`, with
+  `delegationDepth > 0` as a fallback. Do **not** use `parentSession` alone:
+  side conversations and rewind children also carry it and remain top-level.
 - The bundle row's config accepts `bootstrap: false` to turn the injection off
   for a profile; the skills stay in the catalog either way.
 
-There is no `CLAUDE.md` auto-loading on DSH. Put durable project instructions
-in `AGENTS.md` (or the session's system prompt), and load skills explicitly.
-`~/.dsh/AGENTS.md` is the user-level file; `<project>/AGENTS.md` is the
-project-level one.
+DSH loads project instruction files `AGENTS.md` and `CLAUDE.md` by default
+(plus `AGENTS.local.md` and `CLAUDE.local.md`). Use `AGENTS.md` for new project
+instructions; an existing `CLAUDE.md` is still read. User-global instructions
+are `$DSH_HOME/AGENTS.md` and `~/.agents/AGENTS.md`. DSH does not auto-load
+`GEMINI.md`.
 
-## Core tool mapping (Claude Code → DSH)
+## Core tool mapping (Claude Code -> DSH)
 
 | Claude Code | DSH equivalent | Notes |
 | --- | --- | --- |
-| `Bash` | `pwsh` (Windows) / `bash` (POSIX) | PowerShell on Windows hosts; bash on POSIX hosts. |
-| `Read` / `Write` / `Edit` | `read` / `write` / `edit` | Same semantics; DSH adds `sandbox_permissions` escalation on write/edit. |
-| `Glob` / `Grep` | `glob` / `grep` | `glob` returns files only (never directories); `grep` is ripgrep syntax. |
-| `TodoWrite` | `todo_write` | Whole-list replacement each call. |
-| `Task` (subagents) | `subagent` / `subagent_fork` | Background by default; `subagent_fork` inherits this conversation. `send_message` continues a run by its agent id. |
-| `AskUserQuestion` | `ask_user_question` | Questions return stable ids echoed in answers. |
-| `WebSearch` / `WebFetch` | `web_search` / `web_fetch` | Search returns a summary plus source URLs. |
-| `LS` (file list) | `glob` + `read` | There is no dedicated `ls` tool. |
-| Hooks (PreToolUse etc.) | None | DSH has no shell-hook runner. The bundle's own `SessionStart` equivalent is the `superpowers:bootstrap` system-prompt section; other workflows are enforced by the skills themselves. |
-| `/commands` slash commands | `dsh` CLI + `command-*` plugins | Slash-command UI lives in the web surface. |
-| Plan mode | `exit_plan_mode` | Present the plan; on approval leave plan mode and execute. |
+| `Bash` | `pwsh` (Windows) / `bash` (POSIX) | Each call starts a fresh shell: `cd` and exported variables do not persist. Pass `workdir`, use `git -C`, or repeat `cd` inside each command. |
+| `Read` / `Write` / `Edit` | `read` / `write` / `edit` | DSH adds `sandbox_permissions` when a write needs wider access. |
+| Delete or multi-file patch | `apply_patch` (when mounted) or `bash` | `apply_patch` deletes with a file hunk and edits several files in one call. |
+| `Glob` / `Grep` | `glob` / `grep` | `glob` returns files only; `grep` uses ripgrep syntax. |
+| `TodoWrite` | `todo_write` | Whole-list replacement each call. `todo_write` is optional: if it is not mounted, track tasks in the plan ledger or checklist instead. |
+| `Task` (subagents) | `subagent` / `subagent_fork` | `subagent` starts fresh; `subagent_fork` inherits this conversation. Both return an agent **name**. Continue with `send_message({ agent: "<name>", ... })`; use `list_agents` and `wait_agent` to inspect and wait. There is no agent-type field. |
+| `AskUserQuestion` | `ask_user_question` | Use it for concrete choices with 2-4 options. Ask open-ended questions in plain assistant text, not as multiple-choice. |
+| `WebSearch` / `WebFetch` | `web_search` / `web_fetch` | `web_search` exists only when the profile mounts it; `web_fetch` fetches one URL. |
+| `LS` | `glob` + `read` | There is no dedicated `ls` tool. |
+| Hooks (PreToolUse etc.) | No hook required by this bundle | DSH profiles can mount optional Claude/Codex hook bridges, but this bundle's automatic bootstrap is the `superpowers:bootstrap` system-prompt section. Other workflows are enforced by the skills themselves. |
+| `/commands` slash commands | `/name` skill invocation | Typing `/brainstorming` injects that user-invocable skill; the command registry is separate. |
+| Plan mode | `exit_plan_mode` (when mounted) | Present the plan; on approval leave plan mode and execute. |
 | `ReadImage` | `read_image` | PNG/JPEG/WebP/GIF only. |
 | Background jobs | `run_in_background: true` on tools | `job_output` / `job_kill` / `job_list` manage them. |
+| `EnterWorktree` / workspace exit | `enter_worktree` / `exit_worktree` (when mounted) | `enter_worktree({ name, from })` changes the session cwd. Verify `git rev-parse HEAD` against `from`. `exit_worktree()` only returns to the source checkout; the worktree and branch remain, so cleanup is explicit. |
+
+### Subagent dispatch on DSH
+
+Upstream templates print `Subagent (general-purpose):` and may ask for a
+`model:` tier. Translate them to DSH's schema; never send `general-purpose` as
+an agent type or a bare `model` field:
+
+```text
+subagent({
+  name: "implementer-task-3",              // optional stable name
+  description: "Implement Task 3",
+  prompt: "<the complete filled prompt template>",
+  provider: "<route provider>",            // optional pair from list_subagent_models
+  model: "<route model>",                  // requires provider
+  // reasoning_effort: "<effort>"          // requires provider + model
+})
+```
+
+- Use `subagent` for fresh implementers and reviewers, not `subagent_fork`.
+- Call `list_subagent_models` to discover authorized routes. If route selection
+  is unavailable in the session, omit `provider`, `model`, and
+  `reasoning_effort` and inherit the parent/configured default. DSH has no
+  universal cheap/standard/most-capable tier names.
+- The call returns `started subagent <name>` and completion arrives
+  asynchronously. Record the name. Send fix rounds with
+  `send_message({ agent: "<name>", message: "..." })`; do not invent a
+  continuation id.
+- `subagent_fork` has no model-selection fields.
 
 Named agents (`Task (superpowers:code-reviewer)`) do not exist on DSH. Follow
-the skills' own dispatch form instead: `subagent` with the prompt template the
-skill names (`code-reviewer.md`, `implementer-prompt.md`, ...).
+the skills' own dispatch form instead: `subagent` with the filled prompt
+template the skill names (`code-reviewer.md`, `implementer-prompt.md`, ...).
 
 ## DSH-specific tools superpowers should know about
 
 - `goal` tools (`create_goal`, `get_goal`, `update_goal`): persisted
   same-session completion objectives with automatic continuation rounds.
 - `workflow`: fan work out across many subagents with phases and structured
-  results — the DSH-native way to run `dispatching-parallel-agents` at scale.
+  results - the DSH-native way to run `dispatching-parallel-agents` at scale.
 - `schedule_*`: durable reminders that re-deliver a prompt into this session.
 - `skill`: loads a skill's full instructions (see above).
+- `enter_worktree` / `exit_worktree`: host-managed worktree entry and exit when
+  the profile exposes them. Exit does not delete the worktree.
 
 ## Bundled scripts: invoke them through their interpreter
 
-The skills ship bash and Node helpers (`scripts/sdd-workspace`,
-`scripts/sdd-repo`, `scripts/task-brief`, `scripts/review-package`,
-`scripts/task-start`, `scripts/task-done`, `scripts/render-graphs.js`,
-`scripts/server.cjs`). Always invoke them through an interpreter —
-`bash scripts/task-brief PLAN N`, `node scripts/render-graphs.js` — never as a
-bare path. Package extractors (and Windows itself) do not preserve Unix
-executable bits, so a bare `scripts/task-brief` fails with `Permission denied`.
+The skills ship bash and Node helpers. Always resolve them from the loaded
+skill's base directory (the `resourceBase` reported by the `skill` tool, shown
+as "Base directory for this skill") and invoke them through an interpreter:
 
-**Call them by absolute path, from the repository you are working in.** The
-skill texts say this, and it matters more on DSH than elsewhere: a plugin's
-skills live inside the plugin installation, not in your project. The five
-execution helpers resolve the repository from the *current directory* (via
-`git rev-parse --show-toplevel`, like `git` itself), so:
+- `brainstorming/scripts/start-server.sh` and `stop-server.sh`
+- `brainstorming/scripts/server.cjs` (reads `BRAINSTORM_*` env vars; it does
+  not parse command-line flags)
+- `subagent-driven-development/scripts/sdd-workspace`, `sdd-repo`, `task-brief`,
+  `review-package`
+- `executing-plans/scripts/task-start`, `task-done`
+- `writing-skills/render-graphs.js`
+- `systematic-debugging/find-polluter.sh`
 
-- Resolve the helper from the skill's own directory (the `resourceBase` the
-  `skill` tool returns) and pass that absolute path to `bash`.
-- Run it with the project as the working directory, or pass `-C DIR`.
-- `cd`-ing into the plugin directory first is the failure mode these helpers now
-  guard against: they would act on the plugin's own files, and outside a
-  repository they stop with exit 2 rather than writing a workspace into a cache
-  directory.
-- A brand-new project with no commits yet needs `git init` plus a first commit
-  before `task-start`/`task-brief` can work.
+Never invoke a helper as a bare path. Package extractors and Windows do not
+preserve Unix executable bits, so `scripts/task-brief` can fail with
+`Permission denied`. Use an absolute path from the skill's base directory, for
+example:
+
+```sh
+bash "<skill-dir>/scripts/task-brief" PLAN N
+node "<skill-dir>/render-graphs.js" "<skill-dir>"
+```
+
+Run helpers with the project as `workdir` (or pass `-C DIR` where supported).
+The execution helpers resolve the repository from the current directory via
+`git rev-parse --show-toplevel`; `cd`-ing into the plugin directory first would
+act on the plugin's own files. A brand-new project with no commits needs
+`git init` plus a first commit before `task-start`/`task-brief` can work.
+
+Because DSH shell calls are stateless, do not rely on a `cd` or exported
+variable from an earlier call. Record absolute paths and SHAs in the plan
+ledger or conversation, and pass `workdir` or `git -C <path>` on every call.
+
+### Visual companion on DSH
+
+Run the real launcher as a background job (`run_in_background: true` on `bash`
+or `pwsh`). On POSIX:
+
+```sh
+bash "<brainstorming-skill-dir>/scripts/start-server.sh" \
+  --project-dir "$PWD" --open --foreground
+```
+
+On Windows invoke Git for Windows explicitly from `pwsh` (the WSL `bash` stub
+is not enough). The launcher prints JSON containing `url`, `screen_dir`, and
+`state_dir`; save those values in the conversation. `$STATE_DIR` is not
+exported into later shell calls. If you did not capture stdout, read
+`<project>/.superpowers/brainstorm/<session>/state/server-info`. Stop the job
+with `job_kill` or the `stop-server.sh` helper. Do not launch `server.cjs`
+directly with `--project-dir` or `--open`: those flags belong to
+`start-server.sh`, not `server.cjs`.
 
 On Windows, `bash` means Git for Windows (Git Bash). Having *a* `bash` on
 `PATH` is not enough: the WSL stub at `C:\Windows\System32\bash.exe` fails with
 `execvpe(/bin/bash) failed` when no WSL distribution is installed. Confirm the
-shell before relying on it — `bash -c 'echo ok'` must print `ok` — otherwise
+shell before relying on it - `bash -c 'echo ok'` must print `ok` - otherwise
 call Git Bash explicitly (typically
-`& 'C:\Program Files\Git\bin\bash.exe' scripts/task-brief PLAN N`) or, where a
-Node helper exists, prefer it (`node scripts/server.cjs`,
-`node scripts/render-graphs.js`). When neither works, say the helper is
-unavailable on this host instead of inventing an equivalent. These helpers print
-paths PowerShell can open (they convert through `cygpath -m` where it exists, so
-you get `C:/Users/...` rather than `/c/Users/...`).
+`& 'C:\Program Files\Git\bin\bash.exe' "<skill-dir>/scripts/start-server.sh" ...`).
+When neither works, say the helper is unavailable on this host instead of
+inventing an equivalent. Helpers print paths PowerShell can open (through
+`cygpath -m` where it exists, so you get `C:/Users/...` rather than
+`/c/Users/...`).
 
 Set `$DSH_HOME` (default `~/.dsh`) for user-level paths; skills that mention
 `~/.claude/...` on Claude Code mean `$DSH_HOME/skills/...` here.
@@ -115,13 +180,19 @@ Set `$DSH_HOME` (default `~/.dsh`) for user-level paths; skills that mention
 
 `diagnosing-superpowers` reads session transcripts. On DSH they live at:
 
-```
-$DSH_HOME/sessions/<slugified-cwd>/session-<uuid>/session.v4.jsonl.zstd
+```text
+$DSH_HOME/sessions/<project-key>/<session-id>/session.v4.jsonl.zstd
 ```
 
-Each file is a concatenation of independent zstd frames (one per record), so a
-streaming zstd reader stops at the first frame. There is usually no `zstd` CLI;
-decompress frame by frame with Node:
+- `<project-key>` is the working directory with separators folded to `-`,
+  wrapped in `--` (for example `--Users-me-project--`); `_no-cwd` is used when
+  there is no working directory.
+- `<session-id>` is the exact session id. A top-level session is normally
+  `session-<uuid>`; a delegated child uses a bare `<uuid>`. Enumerate every
+  child directory and classify by the header, never by the directory prefix.
+- Each file is a concatenation of independent zstd frames, one per record, so a
+  streaming zstd reader stops at the first frame. There is usually no `zstd` CLI;
+  decompress frame by frame with Node:
 
 ```bash
 node -e "
@@ -137,19 +208,18 @@ process.stdout.write(out);
 " <file>
 ```
 
-Records are JSON lines: `{ type, seq, time, data }`, with types such as
-`session`, `user/message`, `assistant/message`, `tool/call`, `tool/result`,
-`step/start`, `step/end`, `turn/start`. Subagent sessions are separate
-directories under the same workspace slug whose header has
-`delegationDepth: 1` (older files are `session.v3.jsonl.zstd`,
-`session.jsonl.zstd`). **Verify every field meaning against the records you
-actually read** — never infer a format from another harness.
+The first record has `type: "session"` and is the header. Unlike later records
+it carries its fields at top level: `version`, `id`, `cwd`, `isSeeded`,
+`delegationDepth`, optional `origin` (`"subagent"`, `"side"`, or `"rewind"`),
+and optional `parentSession`. Later records are JSON lines with `type`, `seq`,
+`time`, and `data`, covering types such as `user/message`, `assistant/message`,
+`tool/call`, `tool/result`, `step/start`, `step/end`, and `turn/start`.
+**Verify every field meaning against the records you actually read** - never
+infer a format from another harness.
 
 ## Windows notes
 
 - `pwsh` runs in ConstrainedLanguage under the read-only sandbox; commands
   that need .NET APIs may require `workspace-write` or `danger-full-access`.
-- `bash`-only scripts (the `start-server.sh` helpers in brainstorming, and the
-  SDD/inline-execution helpers) need Git Bash; the Node servers run anywhere
-  Node runs.
+- The bash-only helpers need Git Bash; the Node scripts run anywhere Node runs.
 - Paths use `C:\...` form; read env vars with `$env:NAME` in pwsh.

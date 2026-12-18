@@ -111,12 +111,6 @@ interface Transform {
  */
 const TRANSFORMS: Transform[] = [
   {
-    name: 'using-superpowers: drop the upstream subagent stop gate',
-    file: 'using-superpowers/SKILL.md',
-    find: '<SUBAGENT-STOP>\nIf you were dispatched as a subagent to execute a specific task, ignore this skill.\n</SUBAGENT-STOP>\n\n',
-    replace: ''
-  },
-  {
     name: 'using-superpowers: DSH platform reference replaces the harness list',
     file: 'using-superpowers/SKILL.md',
     find: [
@@ -161,30 +155,41 @@ const TRANSFORMS: Transform[] = [
       '',
       '## Platform notes (DeepSeek Harness)',
       '',
-      'The companion server is `scripts/server.cjs` - plain Node.js, so it runs',
-      'anywhere Node runs, including Windows. The `start-server.sh` /',
-      '`stop-server.sh` helpers are bash-only, and on Windows `bash` may resolve to',
-      'the WSL stub rather than Git Bash; prefer the Node server there.',
+      'Resolve helper paths from the `brainstorming` skill\'s base directory',
+      '(the `skill` tool reports it as "Base directory for this skill"). The',
+      'flags `--project-dir`, `--open`, and `--foreground` belong to the',
+      '`scripts/start-server.sh` launcher; `scripts/server.cjs` reads',
+      '`BRAINSTORM_*` environment variables and does not parse command-line flags.',
       '',
-      '- Start it through your shell tool (`pwsh` on Windows, `bash` on POSIX) with',
-      '  `run_in_background: true`, so it survives across conversation turns:',
+      '- Start it as a DSH background job (`run_in_background: true`), so it',
+      '  survives across conversation turns. On POSIX:',
       '',
       '  ```sh',
-      '  node scripts/server.cjs --project-dir <path> --open',
+      '  bash "<brainstorming-skill-dir>/scripts/start-server.sh" \\',
+      '    --project-dir "$PWD" --open --foreground',
       '  ```',
       '',
-      '  If your environment reaps background processes, run it in the foreground',
-      '  (`--foreground`) and let the shell tool\'s background mechanism own it.',
-      '- Read the URL from `$STATE_DIR/server-info`, or from the JSON the server',
-      '  prints on startup.',
-      '- Stop it with `job_kill` on the background job, or by killing the process.',
+      '  On Windows call Git for Windows\' `bash.exe` explicitly from `pwsh`;',
+      '  ```powershell',
+      '  & \'C:\\Program Files\\Git\\bin\\bash.exe\' "<brainstorming-skill-dir>/scripts/start-server.sh" `',
+      '    --project-dir $PWD --open --foreground',
+      '  ```',
+      '',
+      '- The launcher prints startup JSON with `url`, `screen_dir`, and `state_dir`.',
+      '  Save those values in the conversation or plan ledger. `$STATE_DIR` is not',
+      '  exported into later DSH shell calls.',
+      '- If you did not capture stdout, read',
+      '  `<project>/.superpowers/brainstorm/<session>/state/server-info`.',
+      '- Stop it with `job_kill` on the background job, or with the',
+      '  `scripts/stop-server.sh` helper.',
       '- Restart it with the same `--project-dir`: it reuses the port, so an open',
       '  tab reconnects on its own.',
       '',
       'The per-platform section below documents Claude Code, Codex, Gemini CLI,',
       'Copilot CLI, and Cursor launch recipes. On DSH use the commands above; where',
-      'a recipe sets `run_in_background: true` (or an equivalent) on its "Bash" or',
-      '"Shell" tool call, that means the `pwsh` tool here, or `bash` on POSIX.',
+      'a recipe sets `run_in_background: true` on its shell tool, use the `pwsh`',
+      'tool on Windows or `bash` on POSIX. Do not pass `--project-dir` or `--open`',
+      'directly to `server.cjs`.',
       ''
     ].join('\n')
   },
@@ -201,11 +206,11 @@ const TRANSFORMS: Transform[] = [
     replace: [
       '- You have a plan from writing-plans and your human partner chose inline',
       '  (Native) execution at the handoff.',
-      '- No subagent tool is available in this session, or your human partner',
-      '  chose Native. On the DeepSeek Harness `subagent` / `subagent_fork`',
-      '  normally ARE available (see `../using-superpowers/references/dsh-tools.md`),',
-      '  so prefer subagent-driven-development; run the plan here when the work',
-      '  must stay in one context. Never fabricate a dispatch.'
+      '- No subagent tool is available in this session. On the DeepSeek Harness',
+      '  `subagent` / `subagent_fork` are normally available (see',
+      '  `../using-superpowers/references/dsh-tools.md`); use this inline path when',
+      '  your human partner chose Native or the work must stay in one context.',
+      '  Honor that choice; never fabricate a dispatch.'
     ].join('\n')
   },
   // Helper invocations are anchored on the backticked command only, never the
@@ -296,9 +301,12 @@ const TRANSFORMS: Transform[] = [
       '',
       'Testing different documentation variants to find what actually makes agents discover and use skills under pressure.',
       '',
-      '> **DeepSeek Harness note.** DSH does not auto-load `CLAUDE.md`; durable',
-      '> project instructions live in `AGENTS.md` (`~/.dsh/AGENTS.md` at user',
-      '> level). Read every "CLAUDE.md" reference below as `AGENTS.md`. The',
+      '> **DeepSeek Harness note.** DSH loads project `AGENTS.md` and `CLAUDE.md`',
+      '> by default, plus `AGENTS.local.md` and `CLAUDE.local.md`. Use',
+      '> `AGENTS.md` for new instructions; an existing `CLAUDE.md` is still read.',
+      '> User-global instructions are `$DSH_HOME/AGENTS.md` then',
+      '> `~/.agents/AGENTS.md`. For this bundle, read the scenarios below with',
+      '> `AGENTS.md` as the canonical project file. The',
       '> scenario paths already point at `$DSH_HOME/skills/`, the DSH user skill',
       '> root. The scenarios themselves are unchanged: they test whether',
       '> documentation makes an agent discover a skill under pressure, not which',
@@ -334,24 +342,244 @@ const TRANSFORMS: Transform[] = [
       '',
       'Verified in this environment; confirm it against the records you actually read.',
       '',
-      '- Transcripts: `' + DSH_HOME + '/sessions/<slugified-cwd>/session-<uuid>/session*.jsonl.zstd`',
-      '  (`' + DSH_HOME + '` defaults to `~/.dsh`). The slug is the working directory with',
-      '  separators and non-alphanumeric characters folded to `-`, wrapped in `--`.',
-      '- Child sessions \u2014 work dispatched through `subagent` / `subagent_fork` \u2014 are',
-      '  peer directories under the same slug whose header record carries',
-      '  `delegationDepth: 1`.',
+      '- Transcripts: `' + DSH_HOME + '/sessions/<project-key>/<session-id>/session*.jsonl.zstd`',
+      '  (`' + DSH_HOME + '` defaults to `~/.dsh`). The project key is the working',
+      '  directory with separators replaced by `-`, unsafe code units escaped as',
+      '  `~XXXX`, and the whole key wrapped in `--`; `_no-cwd` is used when the',
+      '  session recorded no working directory.',
+      '- `<session-id>` is the exact directory name. A top-level session normally',
+      '  uses `session-<uuid>`; a delegated child uses a bare `<uuid>`. Enumerate',
+      '  **every** child directory and classify by the first record, never by the',
+      '  `session-` prefix.',
+      '- The first record is `type: "session"`. Unlike later records, its fields are',
+      '  at top level: `version`, `id`, `cwd`, `isSeeded`, `delegationDepth`, and',
+      '  optional `origin` / `parentSession`. A dispatched child has',
+      '  `origin: "subagent"` and `delegationDepth: 1`; `parentSession` alone does',
+      '  not identify dispatched work because side conversations and rewind',
+      '  children also carry it.',
       '- The schema version is in the filename (`session.v4.jsonl.zstd`; older files',
       '  are `session.v3.jsonl.zstd` or `session.jsonl.zstd`). Read the header',
       "  record's `version` instead of guessing from the name.",
       '- Each file is a concatenation of independent zstd frames, and the `zstd` CLI',
-      '  is usually absent. See `../using-superpowers/references/dsh-tools.md` for the',
+      '  is usually absent. See `../../using-superpowers/references/dsh-tools.md` for the',
       '  frame-by-frame Node decompression command.',
       '- Records are JSON lines carrying `type`, `seq`, `time`, and `data`. Establish',
       '  what each type means from the records themselves \u2014 never import a meaning',
       '  from another harness.'
     ].join('\n')
+  },
+  {
+    name: 'diagnosing-superpowers: pass absolute skill paths to child analysts',
+    file: 'diagnosing-superpowers/SKILL.md',
+    find: '# Diagnosing Superpowers\n\n## Overview',
+    replace: [
+      '# Diagnosing Superpowers',
+      '',
+      '> **DeepSeek Harness note.** Resolve `<SKILL_DIR>` from the base directory',
+      '> the `skill` tool reports. A fresh `subagent` does not inherit this skill',
+      '> directory or its shell cwd, so replace every relative prompt or reference',
+      '> path (`prompts/<file>`, `references/<file>`) with `<SKILL_DIR>/<file>` before',
+      '> dispatching an analyst, scrubber, or matcher. Write',
+      '> `CONTEXT_SAFETY_PATH=<SKILL_DIR>/references/context-safety.md` in the',
+      '> case file. When enumerating sessions, include every',
+      '> `<session-id>/session*.jsonl.zstd`, including bare-UUID child directories,',
+      '> and classify each by its header.',
+      '',
+      '## Overview'
+    ].join('\n')
+  },
+  {
+    name: 'using-git-worktrees: DSH native worktree tools and stateless shell',
+    file: 'using-git-worktrees/SKILL.md',
+    find: '# Using Git Worktrees\n\n## Overview',
+    replace: [
+      '# Using Git Worktrees',
+      '',
+      '> **DeepSeek Harness note.** When the profile mounts `enter_worktree`, use',
+      '> `enter_worktree({ name: "<branch>", from: "<START_HEAD>" })` instead of',
+      '> `git worktree add`. It moves this session\'s cwd to the new worktree;',
+      '> verify `git rev-parse HEAD` against `START_HEAD` before setup. Use',
+      '> `exit_worktree()` to return to the source checkout; it leaves the worktree',
+      '> and branch in place, so cleanup remains explicit. DSH shell calls are',
+      '> stateless: record `START_HEAD` and the worktree path in the ledger, then',
+      '> pass `workdir` or use `git -C <path>` on every later call instead of',
+      '> relying on `cd` or exported variables.',
+      '',
+      '## Overview'
+    ].join('\n')
+  },
+  {
+    name: 'finishing-a-development-branch: name the DSH workspace-exit tool',
+    file: 'finishing-a-development-branch/SKILL.md',
+    find: '**Otherwise:** The host environment owns this workspace \u2014 leave it in\nplace. If your platform provides a workspace-exit tool, use it.',
+    replace: '**Otherwise:** The host environment owns this workspace \u2014 leave it in\nplace. If the profile mounts `exit_worktree`, use it to return the session to\nthe source checkout; it does not delete the worktree or branch.'
   }
 ]
+
+// A fresh DSH subagent receives only its prompt: it does not inherit the
+// parent skill's directory. The diagnosing prompts are copied into the child's
+// prompt text, so their relative resource paths must name the controller-side
+// skill directory explicitly.
+for (const prompt of [
+  'cost-and-time.md',
+  'plan-adherence.md',
+  'quality-evidence.md',
+  'repeated-work.md',
+  'request-conflicts.md',
+  'skill-timeline.md',
+  'stumbles.md'
+]) {
+  TRANSFORMS.push({
+    name: `diagnosing-superpowers: absolute analyst path in ${prompt}`,
+    file: `diagnosing-superpowers/prompts/${prompt}`,
+    find: 'Read `prompts/analyst-common.md` first;',
+    replace: 'Read `<SKILL_DIR>/prompts/analyst-common.md` first;'
+  })
+}
+
+for (const prompt of ['scrub.md', 'scrub-audit.md']) {
+  TRANSFORMS.push({
+    name: `diagnosing-superpowers: absolute redaction path in ${prompt}`,
+    file: `diagnosing-superpowers/prompts/${prompt}`,
+    find: 'Read and follow `references/redaction-policy.md`',
+    replace: 'Read and follow `<SKILL_DIR>/references/redaction-policy.md`'
+  })
+}
+
+TRANSFORMS.push(
+  {
+    name: 'diagnosing-superpowers: case template records the absolute context-safety path',
+    file: 'diagnosing-superpowers/templates/case.md',
+    find: '- Follow `references/context-safety.md` before reading any file listed here.',
+    replace: [
+      '- `CONTEXT_SAFETY_PATH: <absolute path to references/context-safety.md>`',
+      '- Follow `CONTEXT_SAFETY_PATH` before reading any file listed here.'
+    ].join('\n')
+  },
+  {
+    name: 'diagnosing-superpowers: issue guidance routes this bundle separately',
+    file: 'diagnosing-superpowers/references/github-issues.md',
+    find: '# GitHub issues\n\nUse `gh` when it is installed and authenticated;',
+    replace: [
+      '# GitHub issues',
+      '',
+      '> **DeepSeek Harness note.** This bundle is independent of',
+      '> obra/superpowers. File DSH bundle or integration defects at',
+      '> `dinhdev666/dsh-superpowers`; substitute that repository in the',
+      '> commands below. Use `obra/superpowers` only when the evidence points to',
+      '> the shared upstream skill text rather than this bundle.',
+      '',
+      'Use `gh` when it is installed and authenticated;'
+    ].join('\n')
+  },
+  {
+    name: 'diagnosing-superpowers: issue template names DeepSeek Harness first',
+    file: 'diagnosing-superpowers/templates/issue.md',
+    find: '| Harness (Claude Code, Cursor, etc.) |',
+    replace: '| Harness (DeepSeek Harness, Claude Code, etc.) |'
+  }
+)
+
+TRANSFORMS.push(
+  {
+    name: 'dispatching-parallel-agents: remove the Claude agent type from dispatches',
+    file: 'dispatching-parallel-agents/SKILL.md',
+    find: 'Subagent (general-purpose):',
+    replace: 'subagent (DSH: no agent type; give description and prompt):',
+    sweep: true
+  },
+  {
+    name: 'requesting-code-review: ask for a fresh DSH subagent',
+    file: 'requesting-code-review/SKILL.md',
+    find: 'Dispatch a `general-purpose` subagent, filling the template at [code-reviewer.md](code-reviewer.md)',
+    replace: 'Dispatch a fresh-context `subagent`, filling the template at [code-reviewer.md](code-reviewer.md)'
+  },
+  {
+    name: 'requesting-code-review: remove the Claude agent type from the template',
+    file: 'requesting-code-review/code-reviewer.md',
+    find: 'Subagent (general-purpose):',
+    replace: 'subagent (DSH: no agent type; give description and prompt):'
+  },
+  {
+    name: 'brainstorming: ask for a fresh DSH subagent',
+    file: 'brainstorming/builder-check-prompt.md',
+    find: 'Dispatch a fresh general-purpose subagent with this prompt once the',
+    replace: 'Dispatch a fresh `subagent` (no agent type) with this prompt once the'
+  }
+)
+
+for (const prompt of ['implementer-prompt.md', 'task-reviewer-prompt.md', 're-review-prompt.md']) {
+  TRANSFORMS.push(
+    {
+      name: `subagent-driven-development: remove the Claude agent type from ${prompt}`,
+      file: `subagent-driven-development/${prompt}`,
+      find: 'Subagent (general-purpose):',
+      replace: 'subagent (DSH: no agent type; give description and prompt):'
+    },
+    {
+      name: `subagent-driven-development: use DSH route fields in ${prompt}`,
+      file: `subagent-driven-development/${prompt}`,
+      find: [
+        '  model: [MODEL \u2014 REQUIRED: choose per SKILL.md Model Selection; an omitted',
+        "         model silently inherits the session's most expensive one]"
+      ].join('\n'),
+      replace: [
+        '  # provider/model: optional route pair from list_subagent_models. Omit both',
+        '  # to inherit the configured or parent default; DSH has no capability tiers.'
+      ].join('\n')
+    }
+  )
+}
+
+TRANSFORMS.push(
+  {
+    name: 'writing-skills: name the package verifier for the size ceiling',
+    file: 'writing-skills/references/discovery.md',
+    find: '- **On-demand `SKILL.md` files:** Keep under 20,000 bytes (`wc -c path/to/skill/SKILL.md`). In the Superpowers repository, `tests/skill-size/test-skill-size.sh` enforces this ceiling for every skill.',
+    replace: '- **On-demand `SKILL.md` files:** Keep under 20,000 bytes (`wc -c path/to/skill/SKILL.md`). In this DSH bundle, `pnpm run verify` enforces this ceiling for every skill.'
+  },
+  {
+    name: 'writing-skills: replace the upstream-only size test command',
+    file: 'writing-skills/references/discovery.md',
+    find: '# When working inside the Superpowers repository checkout:\nbash tests/skill-size/test-skill-size.sh',
+    replace: '# When working inside this DSH bundle checkout:\npnpm run verify'
+  },
+  {
+    name: 'writing-skills: resolve render-graphs from the skill directory',
+    file: 'writing-skills/references/flowcharts.md',
+    find: 'node ./render-graphs.js ../some-skill           # Each diagram separately\nnode ./render-graphs.js ../some-skill --combine # All diagrams in one SVG',
+    replace: 'node "<writing-skills-skill-dir>/render-graphs.js" ../some-skill           # Each diagram separately\nnode "<writing-skills-skill-dir>/render-graphs.js" ../some-skill --combine # All diagrams in one SVG'
+  },
+  {
+    name: 'writing-skills: label Anthropic guidance as upstream-only',
+    file: 'writing-skills/references/anthropic-best-practices.md',
+    find: '# Skill authoring best practices\n',
+    replace: [
+      '# Skill authoring best practices',
+      '',
+      '> **DeepSeek Harness note.** This is upstream Anthropic guidance, not DSH',
+      '> runtime documentation. Tool names, installation steps, model tiers, and',
+      '> compaction behavior may differ. Use `../../using-superpowers/references/dsh-tools.md`',
+      '> and this package\'s `pnpm run verify` for DSH facts.',
+      ''
+    ].join('\n')
+  }
+)
+
+TRANSFORMS.push(
+  {
+    name: 'subagent-driven-development: select a DSH route instead of a bare model',
+    file: 'subagent-driven-development/SKILL.md',
+    find: "**Always specify the model explicitly when dispatching a subagent.** An\nomitted model inherits your session's model \u2014 often the most capable and\nmost expensive \u2014 which silently defeats this section.",
+    replace: "**On DSH, select a returned route when available.** Call\n`list_subagent_models` and pass `provider` + `model`; if route selection\nis unavailable, omit both and inherit the default. A bare `model` is invalid."
+  },
+  {
+    name: 'executing-plans: select a DSH route instead of a bare model',
+    file: 'executing-plans/SKILL.md',
+    find: "made. Specify the model\nexplicitly; an omitted model inherits the session's, which may not be the\nmost capable. This is the one fresh context",
+    replace: "made. On DSH, choose a returned `provider` + `model` route from\n`list_subagent_models` when available, or omit both to inherit the default.\nThis is the one fresh context"
+  }
+)
 
 const TEXT_EXTENSIONS = new Set(['.md', '.markdown', '.txt', '.js', '.cjs', '.mjs', '.ts', '.sh', '.dot', '.html'])
 

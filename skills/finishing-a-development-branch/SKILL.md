@@ -254,7 +254,8 @@ the worktree as it is; never commit or force-add (`git add -f`) them.
 Once both Step 2 checks print nothing, remove the worktree.
 
 **Otherwise:** The host environment owns this workspace — leave it in
-place. If your platform provides a workspace-exit tool, use it.
+place. If the profile mounts `exit_worktree`, use it to return the session to
+the source checkout; it does not delete the worktree or branch.
 
 ## Quick Reference
 

@@ -161,9 +161,9 @@ small fix diffs take a cheap-to-mid tier.
 **Fix-loop escalation (rounds 4-5)**: use a model at least one tier above
 the implementer that got stuck.
 
-**Always specify the model explicitly when dispatching a subagent.** An
-omitted model inherits your session's model — often the most capable and
-most expensive — which silently defeats this section.
+**On DSH, select a returned route when available.** Call
+`list_subagent_models` and pass `provider` + `model`; if route selection
+is unavailable, omit both and inherit the default. A bare `model` is invalid.
 
 **Turn count beats token price.** Wall-clock and context cost scale with how
 many turns a subagent takes, and the cheapest models routinely take 2-3× the

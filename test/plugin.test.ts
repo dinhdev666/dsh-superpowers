@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdir } from 'node:fs/promises'
 import { describe, it } from 'node:test'
 
-import { apply, packagedSkillsDir, PACKAGED_SKILL_RANK } from '../src/index.ts'
+import { apply, Config, packagedSkillsDir, PACKAGED_SKILL_RANK } from '../src/index.ts'
 import { BOOTSTRAP_ORDER, BOOTSTRAP_SECTION_NAME } from '../src/bootstrap.ts'
 import type {
   PluginContext,
@@ -80,6 +80,24 @@ function fakeSystemPrompt(): FakeSystemPrompt {
 }
 
 describe('plugin apply', () => {
+  it('exports a DSH-visible Config schema for the row options', () => {
+    const schema = Config['~standard']
+    assert.equal(schema.version, 1)
+    assert.equal(typeof schema.vendor, 'string')
+
+    const valid = schema.validate({ skillsDir: '/opt/skills', bootstrap: false })
+    assert.equal(valid.issues, undefined)
+    assert.deepEqual(valid.value, { skillsDir: '/opt/skills', bootstrap: false })
+
+    const invalid = schema.validate({ bootstrap: 'false' })
+    assert.ok(invalid.issues?.some(issue => String(issue.path?.[0]) === 'bootstrap'))
+  })
+
+  it('rejects a relative skillsDir because its resolution would depend on cwd', () => {
+    const result = Config['~standard'].validate({ skillsDir: './skills' })
+    assert.ok(result.issues?.some(issue => String(issue.path?.[0]) === 'skillsDir'))
+  })
+
   it('registers one provider named after the plugin row', () => {
     const skills = fakeRegistry()
     const ctx: PluginContext = { skills }
@@ -157,8 +175,27 @@ describe('plugin apply', () => {
   it('skips the bootstrap section when the row disables it', () => {
     const skills = fakeRegistry()
     const systemPrompt = fakeSystemPrompt()
-    apply({ skills, systemPrompt }, { bootstrap: false })
+    const injected: string[][] = []
+    apply({ skills, systemPrompt, inject: (services) => { injected.push([...services]) } }, { bootstrap: false })
     assert.equal(systemPrompt.sections.length, 0)
+    assert.deepEqual(injected, [])
+  })
+
+  it('waits for systemPrompt through Cordis nested injection', () => {
+    const skills = fakeRegistry()
+    const systemPrompt = fakeSystemPrompt()
+    let register: (() => void) | undefined
+    apply({
+      skills,
+      inject: (services, callback) => {
+        assert.deepEqual(services, ['systemPrompt'])
+        register = () => callback({ skills, systemPrompt })
+      },
+    })
+    assert.equal(systemPrompt.sections.length, 0)
+    register?.()
+    assert.equal(systemPrompt.sections.length, 1)
+    assert.equal(systemPrompt.sections[0]?.name, BOOTSTRAP_SECTION_NAME)
   })
 
   it('warns instead of failing when the harness has no systemPrompt', () => {

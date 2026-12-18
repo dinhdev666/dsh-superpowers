@@ -33,7 +33,7 @@ describe('composeBootstrap', () => {
 
   it('carries the DSH tool mapping the skills depend on', () => {
     const text = composeBootstrap('BODY')
-    for (const tool of ['pwsh', 'read', 'write', 'edit', 'glob', 'grep', 'todo_write', 'subagent']) {
+    for (const tool of ['pwsh', 'read', 'write', 'edit', 'apply_patch', 'glob', 'grep', 'todo_write', 'subagent', 'ask_user_question', 'enter_worktree']) {
       assert.match(text, new RegExp(`\`${tool}\``), `the mapping omits ${tool}`)
     }
     assert.match(text, /references\/dsh-tools\.md/)
@@ -49,10 +49,18 @@ describe('isSubagentSession', () => {
     assert.equal(isSubagentSession({}), false)
   })
 
-  it('detects a dispatched child session', () => {
-    assert.equal(isSubagentSession({ parentSession: 'session-1' }), true)
+  it('detects a dispatched subagent session by origin or delegation depth', () => {
+    assert.equal(isSubagentSession({ origin: 'subagent' }), true)
     assert.equal(isSubagentSession({ delegationDepth: 1 }), true)
     assert.equal(isSubagentSession({ delegationDepth: 0 }), false)
+  })
+
+  it('keeps ordinary side, rewind, and historical fork sessions top-level', () => {
+    // DSH uses parentSession for side conversations and rewind children too;
+    // presence alone does not classify a session as a dispatched subagent.
+    assert.equal(isSubagentSession({ origin: 'side', parentSession: 'session-1' }), false)
+    assert.equal(isSubagentSession({ origin: 'rewind', parentSession: 'session-1' }), false)
+    assert.equal(isSubagentSession({ parentSession: 'session-1' }), false)
   })
 })
 

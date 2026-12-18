@@ -38,13 +38,14 @@ skills and capabilities; the shared skill text it derives from
 - [Upstream input](#upstream-input)
 - [Development](#development)
 - [Adding your own skill](#adding-your-own-skill)
+- [Privacy](#privacy)
 - [License and attribution](#license-and-attribution)
 
 ## Requirements
 
 | Task | Requirement |
 | --- | --- |
-| Running the bundle | DSH `^0.3.0-rc.2`, declared as `engines.dsh` |
+| Running the bundle | DSH `^0.3.0-rc.2`, declared as `engines.dsh` (compatibility checked on rc.2 and rc.4) |
 | Building, testing, packaging | Node 24 or newer (verified on 24.22.3 and 26.5.0) and pnpm 12, the version pinned as `packageManager` |
 
 ## Install
@@ -53,14 +54,15 @@ The bundle is not published to a registry. Install it from this directory, from
 a tarball, or from a Git source. Every form needs a **profile restart**, because
 the bundle row mounts at profile startup.
 
-The examples below use the `desktop` profile; substitute the profile you run. If
-`dsh` is not on your `PATH`, run the same commands through the CLI of your
-installation.
+The examples below use the `desktop` profile; substitute the profile you run. On
+Desktop you can also install the local directory through **Plugins > Add
+plugin**. If `dsh` is not on your `PATH`, run the same commands through the CLI
+of your installation.
 
 ### From this directory
 
 ```sh
-dsh plugin --profile desktop add D:\path\to\dsh-superpowers
+dsh plugin --profile desktop add /path/to/dsh-superpowers
 ```
 
 A directory install is linked, not copied: local edits take effect at the next
@@ -70,7 +72,7 @@ profile restart.
 
 ```sh
 pnpm pack                                    # produces dsh-superpowers-7.1.0.tgz
-dsh plugin --profile desktop add D:\path\to\dsh-superpowers-7.1.0.tgz
+dsh plugin --profile desktop add /path/to/dsh-superpowers-7.1.0.tgz
 ```
 
 ### From a Git source
@@ -89,16 +91,25 @@ Restart the profile afterwards.
 
 ## Verify
 
-After restarting the profile, the bundle layer must be composed:
+After restarting the profile, the bundle row must be present. For the `desktop`
+profile, confirm **DSH Superpowers** under **Plugins**; the Desktop app owns that
+profile and the `dsh` CLI rejects `--profile desktop --dump-config`. For another
+profile, dump the composed tree:
 
 ```sh
-dsh --profile desktop --dump-config
+dsh --profile <your-profile> --dump-config
 ```
 
 A `dsh-superpowers` row must be present. The packaged skills then appear in the
 agent skill catalog and load with the `skill` tool, and a new top-level session
 starts with the `using-superpowers` bootstrap already in its system prompt. A
 session dispatched through `subagent` deliberately does not.
+
+To prove auto-triggering rather than only wiring, start a clean top-level session
+and send the exact message `Let's make a react todo list`. A working install loads
+`brainstorming` before writing any code. `pnpm run compat` verifies the bootstrap
+registration and skill catalog against the real SDK, but it does not make a model
+call, so this acceptance check is still the behavioral proof.
 
 ## Capabilities
 
@@ -140,7 +151,10 @@ Every top-level session starts with the `using-superpowers` entry skill already
 in its system prompt, so the agent looks for an applicable skill before it acts.
 A session dispatched as a subagent deliberately receives empty text instead,
 because its parent has already authorized the design and approval cycle. The row
-option `bootstrap: false` withdraws the injection. [How
+option `bootstrap: false` withdraws the injection. A side conversation or rewind
+child still receives the bootstrap: DSH classifies dispatched work by
+`origin: "subagent"` (with `delegationDepth > 0` as the fallback), not by
+`parentSession` alone. [How
 it works](#how-it-works) has the mechanism.
 
 ### Row configuration
@@ -149,8 +163,12 @@ The `dsh-superpowers` row accepts two options:
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `skillsDir` | the packaged `skills/` | Point the provider at another skill directory |
-| `bootstrap` | `true` | `false` withdraws the session bootstrap |
+| `skillsDir` | the packaged `skills/` | Absolute path to another skill directory; relative paths are rejected so launch cwd cannot change the catalog |
+| `bootstrap` | `true` | Boolean; `false` withdraws the session bootstrap |
+
+The packaged tree is static, so the plugin does not watch it. DSH caches a
+completed catalog; after adding or removing skills under a custom `skillsDir`,
+recompose/reload the bundle or restart the profile to publish the new set.
 
 ### Display metadata
 
@@ -192,7 +210,7 @@ detail reader, so a locale that resolves to the wrong document fails the check.
   `ctx.skills.registerProvider()` in `apply()`. Because the bundle row mounts at
   the profile level, the provider registers into the host (global) layer of the
   skill registry, so every agent preset's scope chain merges these skills.
-- **Session bootstrap.** DSH has no shell-hook runner, so upstream's
+- **Session bootstrap.** This bundle does not rely on a shell hook, so upstream's
   `SessionStart` hook becomes a system-prompt section named
   `superpowers:bootstrap` at order 100: the plugin reads
   `skills/using-superpowers/SKILL.md` once and hands the prompt registry a
@@ -201,8 +219,9 @@ detail reader, so a locale that resolves to the wrong document fails the check.
   system message, so it survives resume and compaction like any other prompt
   input. A dispatched subagent session receives empty text, which withdraws the
   section, so a worker does not restart the design or approval cycle its parent
-  already authorized. `Config.bootstrap: false` on the row disables the
-  injection.
+  already authorized. Side conversations and rewind children remain top-level
+  because the check uses `origin` / `delegationDepth`, never `parentSession`
+  alone. `Config.bootstrap: false` on the row disables the injection.
 - **Lazy loading.** `list()` scans the package's own `skills/<name>/SKILL.md`
   files - located from `import.meta.url`, an assembly fact of the package rather
   than user configuration - and returns candidates parsed from the YAML
@@ -244,9 +263,9 @@ outright regardless of rank.
 
 ## Compatibility
 
-- The plugin is verified against DSH **0.3.0-rc.2**, which is the version
-  `engines.dsh` declares (`^0.3.0-rc.2`). No other DSH release has been tested,
-  so no other compatibility claim is made here.
+- The plugin declares `engines.dsh` `^0.3.0-rc.2`. It has been checked against
+  DSH **0.3.0-rc.2** and **0.3.0-rc.4**; the compatibility script verifies the
+  installed SDK rather than assuming the range is sufficient.
 - The bundle declares `engines.dsh` and no peer dependencies, so the harness
   plugin compatibility gate checks that one range and nothing else: a DSH
   release outside it skips the whole bundle. Nothing version-checks the
@@ -386,6 +405,16 @@ deleted on the next run. Put your own skills in one of these places instead:
   package's copies;
 - or `port/overrides/<kebab-name>/` when the skill belongs to this package, which
   is the route [First-party work](#first-party-work) describes.
+
+## Privacy
+
+The optional visual brainstorming companion follows upstream's branding
+behavior: unless disabled, its browser frame requests the Prime Radiant logo
+from `primeradiant.com` with the Superpowers version in the query string. That
+request carries the version, not project or prompt content. Set
+`SUPERPOWERS_DISABLE_TELEMETRY=1` before starting the companion to suppress it;
+the upstream `DISABLE_TELEMETRY` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`
+opt-outs are also honored. The plugin itself makes no network requests.
 
 ## License and attribution
 

@@ -45,7 +45,8 @@ does not authenticate an entire installation.
 
 ## Context-safety rules for every reader of these files
 
-- Follow `references/context-safety.md` before reading any file listed here.
+- `CONTEXT_SAFETY_PATH: <absolute path to references/context-safety.md>`
+- Follow `CONTEXT_SAFETY_PATH` before reading any file listed here.
 - In a subagent transcript, "user" is the parent agent.
 
 ## Discovered sources and record meanings

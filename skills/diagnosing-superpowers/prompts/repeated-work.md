@@ -1,4 +1,4 @@
-Read `prompts/analyst-common.md` first; it gives your role, inputs,
+Read `<SKILL_DIR>/prompts/analyst-common.md` first; it gives your role, inputs,
 context-safety rules, and the return format. This file adds the dimension.
 
 Dimension: Repeated work
