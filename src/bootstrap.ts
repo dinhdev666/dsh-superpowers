@@ -22,6 +22,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { LOG_PREFIX, SKILL_FILE_NAME } from './constants.ts'
 import { parseSkillDocument } from './frontmatter.ts'
 import type { AssembleContext, HostLogger, PromptSessionHeader } from './types.ts'
 
@@ -151,20 +152,20 @@ export function createBootstrapText(
   const load = (): string => {
     if (loaded) return cached
     loaded = true
-    const path = join(options.root, BOOTSTRAP_SKILL, 'SKILL.md')
+    const path = join(options.root, BOOTSTRAP_SKILL, SKILL_FILE_NAME)
     let text: string
     try {
       text = readFileSync(path, 'utf8')
     } catch {
       options.logger?.warn(
-        `dsh-superpowers: cannot read ${path}; the session bootstrap was not registered`,
+        `${LOG_PREFIX} cannot read ${path}; the session bootstrap was not registered`,
       )
       return cached
     }
     const parsed = parseSkillDocument(text)
     if (!parsed.ok) {
       options.logger?.warn(
-        `dsh-superpowers: ${path} is invalid (${parsed.reason}); the session bootstrap was not registered`,
+        `${LOG_PREFIX} ${path} is invalid (${parsed.reason}); the session bootstrap was not registered`,
       )
       return cached
     }

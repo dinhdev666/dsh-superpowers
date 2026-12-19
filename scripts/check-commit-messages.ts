@@ -162,12 +162,6 @@ function breakingChangeFooter(body: string[]): boolean {
   return body.some((line) => isBreakingChange(line))
 }
 
-/** True when a body line is part of the footer rather than prose. */
-function inFooter(body: string[], index: number): boolean {
-  const start = trailerStart(body)
-  return start !== -1 && index >= start
-}
-
 /**
  * Every reason the subject violates the rules; empty when it is acceptable.
  * Each failing rule reports itself, so one subject can name several problems.
@@ -209,6 +203,7 @@ function bodyProblems(lines: string[]): string[] {
   }
 
   const body = bodyLines(lines)
+  const footerStart = trailerStart(body)
   let fenced = false
   for (const [index, line] of body.entries()) {
     const text = carriageReturn(line)
@@ -216,7 +211,7 @@ function bodyProblems(lines: string[]): string[] {
       fenced = !fenced
       continue
     }
-    if (fenced || inFooter(body, index) || URL.test(text)) continue
+    if (fenced || (footerStart !== -1 && index >= footerStart) || URL.test(text)) continue
     if ([...text].length > BODY_LIMIT) {
       problems.push(`a body line is ${[...text].length} columns, over the ${BODY_LIMIT} limit`)
       break

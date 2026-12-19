@@ -36,7 +36,7 @@ committed artifact stays in English.
 |-- port/             # the DSH layer the sync script replays over that tree
 |   `-- overrides/    # files copied over it (dsh-tools.md, first-party skills)
 |-- scripts/          # sync, verification, and compatibility tooling
-|   `-- lib/          # side-effect-free helpers shared by those tools
+|   `-- lib/          # side-effect-free helpers and shared rewrite data
 |-- test/             # test suite (node --test "test/**/*.test.ts")
 |-- docs/             # localized detail documents (one feature image each) + preview.svg
 |   `-- superpowers/  # this project's design notes and implementation plans
@@ -83,7 +83,8 @@ connection at runtime, and the plugin has no runtime dependencies.
   loads. Rebuild with `pnpm run build` whenever `src/` changes, and commit both.
 - `tsconfig.json` enables `erasableSyntaxOnly`, so the source must stay valid
   JavaScript once type annotations are stripped. Do not introduce enums,
-  namespaces, parameter properties, or any syntax that emits code.
+  namespaces, parameter properties, or any syntax that emits code. It also
+  rejects unused locals and parameters, which keeps dead code out of the tree.
 - The same rule applies to `scripts/*.ts`: they are run directly by Node
   (`node scripts/verify-skills.ts`), which strips types instead of compiling, so
   they must use erasable syntax only.
@@ -98,13 +99,15 @@ text as one input.
 
 - `skills/` is generated. `scripts/sync-from-upstream.ts` rewrites the whole
   tree from an upstream release, so a file added there directly is deleted on
-  the next sync. Durable changes go in the sync script or in `port/overrides/`.
+  the next sync. Durable changes go in the sync command or its rewrite
+  catalogue in `scripts/lib/upstream-transforms.ts`, or in `port/overrides/`.
 - A skill of this package lives in
   `port/overrides/<kebab-name>/` under a name upstream does not ship (the sync
   replays it into `skills/`, and `--check` accepts it). A DSH rewrite of
-  upstream text is a `TRANSFORMS` entry in the sync script. Provider, config,
-  tooling, locale, and documentation changes are added where they belong. Only
-  the upstream-derived part of the tree is overwritten by a sync.
+  upstream text is a `TRANSFORMS` entry in
+  `scripts/lib/upstream-transforms.ts`. Provider, config, tooling, locale, and
+  documentation changes are added where they belong. Only the upstream-derived
+  part of the tree is overwritten by a sync.
 - The synced release is recorded in `package.json` as
   `dsh.superpowersUpstream`. It is currently `v7.1.0`. Updating it is a
   deliberate act: fetch that release, re-run the sync, then run
@@ -134,9 +137,10 @@ text as one input.
 - Comments explain why, not what.
 - Keep files ASCII-friendly unless non-ASCII characters are genuinely required
   by the content (for example, user-facing translations).
-- Shared skill text keeps upstream wording. DSH rewrites belong in the sync
-  script, and a first-party skill in `port/overrides/<kebab-name>/` - never in a
-  hand-edited `skills/` file, which the next sync deletes.
+- Shared skill text keeps upstream wording. DSH rewrites belong in
+  `scripts/lib/upstream-transforms.ts` (applied by the sync script), and a
+  first-party skill in `port/overrides/<kebab-name>/` - never in a hand-edited
+  `skills/` file, which the next sync deletes.
 
 ## Before committing
 

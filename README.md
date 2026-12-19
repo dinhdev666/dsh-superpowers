@@ -297,8 +297,8 @@ belongs, and `pnpm run check` covers it:
   it as a first-party skill directory. Do not add it to `skills/` itself: that
   tree is regenerated and the file would be lost.
 - **A DSH rewrite of an upstream skill** - the `TRANSFORMS` list in
-  `scripts/sync-from-upstream.ts`, so the rewrite stays asserted against the
-  upstream text.
+  `scripts/lib/upstream-transforms.ts`, so the rewrite stays asserted against
+  the upstream text by `scripts/sync-from-upstream.ts`.
 - **Provider or prompt behaviour, row config, tooling** - `src/` (then
   `pnpm run build`, which updates the committed `lib/`), `scripts/`, and their
   tests in `test/`.
@@ -381,11 +381,11 @@ name that is not a pnpm built-in.
 `lib/` is compiled output, but it is committed and shipped: it is the entry
 point a profile loads. Edit `src/*.ts`, run `pnpm run build`, and commit both.
 `scripts/` holds the sync, verification, and compatibility tools, and
-`scripts/lib/` the side-effect-free helpers they share. They are TypeScript run
-directly by Node, so they must use erasable syntax only - as `tsconfig.json`
-requires of `src/` as well. Node 24 or newer is required to run them, because
-type stripping is what makes them executable without a build step; the shipped
-`lib/` output runs on older Node.
+`scripts/lib/` the side-effect-free helpers they share plus the upstream
+adaptation catalogue. They are TypeScript run directly by Node, so they must
+use erasable syntax only - as `tsconfig.json` requires of `src/` as well. Node
+24 or newer is required to run them, because type stripping is what makes them
+executable without a build step; the shipped `lib/` output runs on older Node.
 
 Design notes and implementation plans live under `docs/superpowers/`, which the
 `files` negation keeps out of the package.

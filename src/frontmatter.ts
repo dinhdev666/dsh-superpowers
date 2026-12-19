@@ -176,7 +176,7 @@ function parseFields(block: string): Map<string, FieldValue> {
     if (raw.startsWith('"') || raw.startsWith("'")) {
       const quote = raw[0] as '"' | "'"
       let combined = raw
-      while (!hasClosingQuote(combined, quote) && index < lines.length) {
+      while (closingQuoteIndex(combined, quote) < 0 && index < lines.length) {
         combined += ` ${(lines[index] ?? '').trim()}`
         index += 1
       }
@@ -199,11 +199,6 @@ function parseFields(block: string): Map<string, FieldValue> {
 
 function stripPlainComment(value: string): string {
   return value.replace(/[ \t]+#.*$/, '').trim()
-}
-
-/** Whether a quoted scalar has its closing quote, respecting YAML escapes. */
-function hasClosingQuote(value: string, quote: '"' | "'"): boolean {
-  return closingQuoteIndex(value, quote) >= 0
 }
 
 /** Index of the closing quote, or -1 when the scalar continues on a later line. */
