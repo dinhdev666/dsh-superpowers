@@ -41,7 +41,7 @@ These are not style preferences; the checks in `pnpm run check` depend on them.
 | Rule | Detail |
 | --- | --- |
 | English only | Source, comments, documentation, commit messages, branch names, and pull request text are written in English. `locale/*.json` and `docs/DETAIL.<language>.md` hold the localized copy they declare, and the copyright holder's legal name appears in `LICENSE`, `README.md`, and `package.json`. Nothing else may carry non-English text. |
-| `skills/` is generated | Never hand-edit the tree. A durable change goes in `scripts/sync-from-upstream.ts` (the rewrites) or in `port/overrides/` (files copied over the synced tree). The next sync deletes anything else you add. |
+| `skills/` is generated | Never hand-edit the tree. A durable change goes in `scripts/lib/upstream-transforms.ts` (the rewrites, applied by `scripts/sync-from-upstream.ts`) or in `port/overrides/` (files copied over the synced tree). The next sync deletes anything else you add. |
 | First-party work is the default | This package is its own project; upstream supplies the shared skill text as one input, not the project's scope. A skill of this package ships from `port/overrides/<kebab-name>/` under a name upstream does not use. Provider, prompt, config, tooling, locale, and documentation changes are added where they belong, and only the upstream-derived part of the tree is regenerated. |
 | `refers/` is never committed | It holds third-party reference material and is listed in `.gitignore`. |
 | `lib/` must match `src/` | Run `pnpm run build` after touching `src/`, and commit both. `pnpm run typecheck` covers `src/`, `scripts/`, and `test/`. |

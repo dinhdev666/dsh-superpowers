@@ -137,16 +137,20 @@ interface SdkLocation {
   cordisManifestPath: string
 }
 
+/** Declaration files this check reads, in the order a package may ship them. */
+function declarationCandidates(declaredTypes: string): string[] {
+  return [...new Set([declaredTypes, 'lib/types/index.d.ts', 'src/index.ts'])]
+}
+
 /** Reads the first declaration file a package directory actually ships. */
 async function readDeclarations(
   dir: string,
   declaredTypes: string,
-): Promise<{ path: string; rel: string; text: string } | null> {
-  const candidates = [...new Set([declaredTypes, 'lib/types/index.d.ts', 'src/index.ts'])]
-  for (const rel of candidates) {
+): Promise<{ rel: string; text: string } | null> {
+  for (const rel of declarationCandidates(declaredTypes)) {
     const full = resolve(dir, rel)
     if (!existsSync(full)) continue
-    return { path: full, rel, text: await readFile(full, 'utf8') }
+    return { rel, text: await readFile(full, 'utf8') }
   }
   return null
 }
@@ -266,25 +270,16 @@ if (located) {
   const declaredTypes = typeof skillManifest.types === 'string' ? skillManifest.types : 'lib/types/index.d.ts'
   // The SDK ships its sources. Recent installs declare lib/types/index.d.ts and
   // then ship only src/, so fall back to the source that declares the contract.
-  const candidates = [...new Set([declaredTypes, 'lib/types/index.d.ts', 'src/index.ts'])]
-  let declarationsPath: string | undefined
-  let declarationsRel: string | undefined
-  for (const rel of candidates) {
-    const full = resolve(located.skillDir, rel)
-    if (existsSync(full)) {
-      declarationsPath = full
-      declarationsRel = rel
-      break
-    }
-  }
-
-  if (!declarationsPath) {
+  const declarations = await readDeclarations(located.skillDir, declaredTypes)
+  if (declarations === null) {
     fail(
-      `the installed SDK ships none of the declaration files this check reads: ${candidates.join(', ')}`
+      `the installed SDK ships none of the declaration files this check reads: ${
+        declarationCandidates(declaredTypes).join(', ')
+      }`
     )
   } else {
-    const declared = await readFile(declarationsPath, 'utf8')
-    console.log(`declarations : ${declarationsRel}${declarationsRel === declaredTypes ? '' : ` (declared ${declaredTypes} is absent)`}`)
+    const declared = declarations.text
+    console.log(`declarations : ${declarations.rel}${declarations.rel === declaredTypes ? '' : ` (declared ${declaredTypes} is absent)`}`)
 
     const expectations: [string, RegExp][] = [
       [
@@ -332,7 +327,7 @@ if (located) {
     if (declarations === null) {
       fail(
         `@deepseek-ai/dsh-system-prompt ships none of the declaration files this check reads: ${
-          [declaredTypes, 'lib/types/index.d.ts', 'src/index.ts'].join(', ')
+          declarationCandidates(declaredTypes).join(', ')
         }`
       )
     } else {

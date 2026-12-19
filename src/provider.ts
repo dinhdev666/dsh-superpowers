@@ -11,6 +11,7 @@ import {
   toSummary,
   type DiscoverOptions,
 } from './discovery.ts'
+import { PLUGIN_NAME } from './constants.ts'
 import type {
   SkillCandidate,
   SkillDefinition,
@@ -34,7 +35,7 @@ export interface SkillProviderOptions extends Omit<DiscoverOptions, 'provider' |
  * @returns a provider that lists the tree and loads bodies on demand.
  */
 export function createSkillProvider(options: SkillProviderOptions): SkillProvider {
-  const providerName = options.name ?? 'dsh-superpowers'
+  const providerName = options.name ?? PLUGIN_NAME
   const discoverOptions: DiscoverOptions = {
     root: options.root,
     provider: providerName,

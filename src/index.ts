@@ -19,11 +19,12 @@ import {
   BOOTSTRAP_SECTION_NAME,
   createBootstrapText,
 } from './bootstrap.ts'
+import { LOG_PREFIX, PLUGIN_NAME } from './constants.ts'
 import { createSkillProvider } from './provider.ts'
-import { PACKAGED_SKILL_RANK, type PluginContext } from './types.ts'
+import { PACKAGED_SKILL_RANK, type HostLogger, type PluginContext } from './types.ts'
 
 /** The plugin row id and the provider name it registers. */
-export const name = 'dsh-superpowers'
+export const name = PLUGIN_NAME
 
 /** The registry services this plugin consumes. */
 export const inject = ['skills'] as const
@@ -113,6 +114,13 @@ function validateConfig(value: unknown): ConfigValidation {
   }
 }
 
+/** Warn that the optional system-prompt service could not carry the bootstrap. */
+function warnBootstrapUnavailable(logger: HostLogger | undefined): void {
+  logger?.warn(
+    `${LOG_PREFIX} ctx.systemPrompt is unavailable; the session bootstrap was not registered`,
+  )
+}
+
 /**
  * Register the packaged superpowers provider on `ctx.skills`, then the session
  * bootstrap section on `ctx.systemPrompt`.
@@ -128,9 +136,7 @@ export function apply(ctx: PluginContext, config: Config = {}): void {
     )
   }
   const options = validated.value ?? {}
-  const root = options.skillsDir === undefined
-    ? packagedSkillsDir(import.meta.url)
-    : resolve(options.skillsDir)
+  const root = options.skillsDir ?? packagedSkillsDir(import.meta.url)
   ctx.skills.registerProvider(() => createSkillProvider({
     root,
     name,
@@ -142,9 +148,7 @@ export function apply(ctx: PluginContext, config: Config = {}): void {
   const registerBootstrap = (scoped: PluginContext): void => {
     const systemPrompt = scoped.systemPrompt
     if (systemPrompt === undefined) {
-      scoped.logger?.warn(
-        'dsh-superpowers: ctx.systemPrompt is unavailable; the session bootstrap was not registered',
-      )
+      warnBootstrapUnavailable(scoped.logger)
       return
     }
     systemPrompt.section({
@@ -168,9 +172,7 @@ export function apply(ctx: PluginContext, config: Config = {}): void {
   } else if (ctx.systemPrompt !== undefined) {
     registerBootstrap(ctx)
   } else {
-    ctx.logger?.warn(
-      'dsh-superpowers: ctx.systemPrompt is unavailable; the session bootstrap was not registered',
-    )
+    warnBootstrapUnavailable(ctx.logger)
   }
 }
 

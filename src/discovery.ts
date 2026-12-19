@@ -11,6 +11,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import { LOG_PREFIX, SKILL_FILE_NAME } from './constants.ts'
 import { parseSkillDocument, type SkillFrontmatter } from './frontmatter.ts'
 import {
   PACKAGED_SKILL_RANK,
@@ -18,12 +19,8 @@ import {
   type HostLogger,
   type SkillCandidate,
   type SkillProviderObservation,
-  type SkillResourceBase,
   type SkillSummary,
 } from './types.ts'
-
-/** The file every skill directory must carry. */
-const SKILL_FILE_NAME = 'SKILL.md'
 
 /** A skill directory whose document has been read and validated. */
 export interface SkillRecord {
@@ -68,7 +65,7 @@ export async function readSkillDirectory(
   }
   const parsed = parseSkillDocument(text)
   if (!parsed.ok) {
-    logger?.warn(`dsh-superpowers: skill file ${path} ignored: ${parsed.reason}`)
+    logger?.warn(`${LOG_PREFIX} skill file ${path} ignored: ${parsed.reason}`)
     return undefined
   }
   return { frontmatter: parsed.frontmatter, directory, path, content: parsed.body }
@@ -96,7 +93,7 @@ export async function discoverSkillsObservation(
   try {
     entries = await readdir(root, { withFileTypes: true })
   } catch {
-    logger?.warn(`dsh-superpowers: skill root ${root} is unreadable; no skills discovered`)
+    logger?.warn(`${LOG_PREFIX} skill root ${root} is unreadable; no skills discovered`)
     return { candidates: [], complete: false }
   }
   const candidates: SkillCandidate[] = []
@@ -145,15 +142,10 @@ export function toSummary(
     invocation: frontmatter.invocation,
     source: SKILL_SOURCE,
     provider,
-    resourceBase: directoryBase(record.directory),
+    resourceBase: { kind: 'directory', path: record.directory },
     path: record.path,
     ...(frontmatter.metadata === undefined ? {} : { metadata: frontmatter.metadata }),
   }
-}
-
-/** A skill directory as its relative-reference base. */
-function directoryBase(directory: string): SkillResourceBase {
-  return { kind: 'directory', path: directory }
 }
 
 /** Read the locator this provider attached to a candidate. */

@@ -18,9 +18,9 @@ The synced release is recorded in `package.json` as `dsh.superpowersUpstream`,
 currently **v7.1.0**.
 
 The shared skill text is kept as upstream wrote it, except where a DSH-only
-override replaces a file (see [Overrides](#overrides)) or a rewrite asserted by
-the sync script applies to it. Everything else in this package is this
-project's own work.
+override replaces a file (see [Overrides](#overrides)) or the sync script
+applies a rewrite from `scripts/lib/upstream-transforms.ts`. Everything else in
+this package is this project's own work.
 
 ## Layout
 
@@ -63,9 +63,9 @@ the next sync overwrites those files. Regeneration is owned by
 2. copy it into `skills/`;
 3. replay every file under `port/overrides/` over the result - the DSH-only
    files and any first-party skill;
-4. apply the DSH adaptations, each asserted against the upstream text, so an
-   upstream rewrite that no longer matches aborts the sync instead of silently
-   dropping the adaptation.
+4. apply the DSH adaptations from `scripts/lib/upstream-transforms.ts`, each
+   asserted against the upstream text, so an upstream rewrite that no longer
+   matches aborts the sync instead of silently dropping the adaptation.
 
 ## Verification
 
