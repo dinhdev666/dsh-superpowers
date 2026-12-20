@@ -46,7 +46,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
-    "typescript": "^5.9.3"
+    "typescript": "^7.0.2"
   },
   "author": "Phạm Văn Định",
   "license": "MIT",
