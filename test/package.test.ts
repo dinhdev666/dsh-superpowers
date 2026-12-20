@@ -17,6 +17,7 @@ interface Manifest {
   readonly dsh?: {
     readonly bundle?: { readonly patch?: string }
     readonly superpowersUpstream?: string
+    readonly superpowersUpstreamCommit?: string
   }
 }
 
@@ -55,6 +56,7 @@ describe('package manifest', () => {
   it('records the upstream superpowers version the skills came from', async () => {
     const pkg = await manifest()
     assert.match(pkg.dsh?.superpowersUpstream ?? '', /^v\d+\.\d+\.\d+$/)
+    assert.match(pkg.dsh?.superpowersUpstreamCommit ?? '', /^[0-9a-f]{40}$/)
   })
 })
 

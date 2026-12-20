@@ -57,38 +57,44 @@ const BOOTSTRAP_INTRO = [
 /**
  * The action vocabulary the skills use, mapped to the tools DSH actually
  * exposes. Upstream appends the same kind of block to its bootstrap; the full
- * table lives in the skill's own `references/dsh-tools.md`.
+ * table lives in the skill's own `references/dsh-tools.md`, whose absolute path
+ * is included because the catalog does not expose the skill's base directory.
+ * @param skillDir - absolute directory holding the using-superpowers skill.
  */
-const TOOL_MAPPING = [
-  '**DeepSeek Harness tool mapping.** Substitute these for the tool names the',
-  "skills use; `references/dsh-tools.md`, inside this skill's own directory,",
-  'carries the full table.',
-  '',
-  '- Run a command -> `pwsh` on Windows, `bash` on POSIX. Long-running work:',
-  '  `run_in_background: true`, then `job_output` / `job_list` / `job_kill`.',
-  '  Shell calls are stateless: pass `workdir` or use `git -C`; `cd` and',
-  '  exported variables do not survive into the next call.',
-  '- Read, create, or edit a file -> `read`, `write`, `edit`; find files ->',
-  '  `glob`; search contents -> `grep`; multi-file patch or delete ->',
-  '  `apply_patch`.',
-  '- Track work -> `todo_write` when mounted (each call replaces the whole',
-  '  list); otherwise use the plan ledger or checklist.',
-  '- Dispatch a subagent -> `subagent` (fresh context) or `subagent_fork`',
-  '  (inherits this conversation). It returns an agent name; continue with',
-  '  `send_message({ agent: "<name>", ... })`, and use `list_agents` /',
-  '  `wait_agent` to inspect or wait. There is no agent type; optional route',
-  '  fields are `provider` + `model` from `list_subagent_models`.',
-  '- Ask your human partner -> `ask_user_question` only for concrete choices;',
-  '  ask open-ended questions in plain text. Web -> `web_search` when mounted',
-  '  / `web_fetch`; images -> `read_image`.',
-  '- Worktrees -> `enter_worktree` / `exit_worktree` when mounted. Exit only',
-  '  returns to the source checkout; cleanup is explicit.',
-  '- Load any other skill -> the `skill` tool, by bare name (`brainstorming`,',
-  '  `writing-plans`, ...).',
-  '- This bundle uses no shell hook: automatic bootstrap is the',
-  '  `superpowers:bootstrap` section. DSH loads project `AGENTS.md` and',
-  '  `CLAUDE.md`; prefer `AGENTS.md`. User skills live in `$DSH_HOME/skills/`.'
-].join('\n')
+function toolMapping(skillDir: string): string {
+  const reference = `${skillDir.replace(/[\\/]+$/, '')}/references/dsh-tools.md`
+  return [
+    '**DeepSeek Harness tool mapping.** Substitute these for the tool names the',
+    `skills use; the full reference is at \`${reference}\`.`,
+    '',
+    '- Run a command -> `pwsh` on Windows, `bash` on POSIX. Long-running work:',
+    '  `run_in_background: true`, then `job_output` / `job_list` / `job_kill`.',
+    '  Shell calls are stateless: pass `workdir` or use `git -C`; `cd` and',
+    '  exported variables do not survive into the next call.',
+    '- Read, create, or edit a file -> `read`, `write`, `edit`; find files ->',
+    '  `glob`; search contents -> `grep`; multi-file patch or delete ->',
+    '  `apply_patch`.',
+    '- Track work -> `todo_write` when mounted (each call replaces the whole',
+    '  list); otherwise use the plan ledger or checklist.',
+    '- Dispatch a subagent -> `subagent` (fresh context) or `subagent_fork`',
+    '  (inherits this conversation). It returns an agent name; continue with',
+    '  `send_message({ agent: "<name>", ... })`, and use `list_agents` /',
+    '  `wait_agent` to inspect or wait. A fresh child starts in the caller\'s',
+    '  workspace directory but not this skill directory. There is no generic',
+    '  agent type; optional route fields are `provider` + `model` (and',
+    '  `reasoning_effort` with both) from `list_subagent_models`.',
+    '- Ask your human partner -> `ask_user_question` for concrete choices or',
+    '  confirmation; ask open-ended questions in plain text. Web -> `web_search`',
+    '  when mounted / `web_fetch`; images -> `read_image`.',
+    '- Worktrees -> `enter_worktree` / `exit_worktree` when mounted. Exit only',
+    '  returns to the source checkout; cleanup is explicit.',
+    '- Load any other skill -> the `skill` tool, by bare name (`brainstorming`,',
+    '  `writing-plans`, ...).',
+    '- This bundle uses no shell hook: automatic bootstrap is the',
+    '  `superpowers:bootstrap` section. DSH loads project `AGENTS.md` and',
+    '  `CLAUDE.md`; prefer `AGENTS.md`. User skills live in `$DSH_HOME/skills/`.'
+  ].join('\n')
+}
 
 /**
  * Whether a session is one this bootstrap must not reach.
@@ -109,7 +115,10 @@ export function isSubagentSession(header: PromptSessionHeader | undefined): bool
  * @param body - the `using-superpowers` body, frontmatter already stripped.
  * @returns the complete system-prompt section text.
  */
-export function composeBootstrap(body: string): string {
+export function composeBootstrap(
+  body: string,
+  skillDir = '<using-superpowers-skill-dir>',
+): string {
   return [
     BOOTSTRAP_MARKER,
     '',
@@ -117,7 +126,7 @@ export function composeBootstrap(body: string): string {
     '',
     body.trim(),
     '',
-    TOOL_MAPPING,
+    toolMapping(skillDir),
     '',
     BOOTSTRAP_CLOSE,
     ''
@@ -169,7 +178,7 @@ export function createBootstrapText(
       )
       return cached
     }
-    cached = composeBootstrap(parsed.body)
+    cached = composeBootstrap(parsed.body, join(options.root, BOOTSTRAP_SKILL))
     return cached
   }
 

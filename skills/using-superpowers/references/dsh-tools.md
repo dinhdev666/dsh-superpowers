@@ -54,8 +54,8 @@ are `$DSH_HOME/AGENTS.md` and `~/.agents/AGENTS.md`. DSH does not auto-load
 | Delete or multi-file patch | `apply_patch` (when mounted) or `bash` | `apply_patch` deletes with a file hunk and edits several files in one call. |
 | `Glob` / `Grep` | `glob` / `grep` | `glob` returns files only; `grep` uses ripgrep syntax. |
 | `TodoWrite` | `todo_write` | Whole-list replacement each call. `todo_write` is optional: if it is not mounted, track tasks in the plan ledger or checklist instead. |
-| `Task` (subagents) | `subagent` / `subagent_fork` | `subagent` starts fresh; `subagent_fork` inherits this conversation. Both return an agent **name**. Continue with `send_message({ agent: "<name>", ... })`; use `list_agents` and `wait_agent` to inspect and wait. There is no agent-type field. |
-| `AskUserQuestion` | `ask_user_question` | Use it for concrete choices with 2-4 options. Ask open-ended questions in plain assistant text, not as multiple-choice. |
+| `Task` (subagents) | `subagent` / `subagent_fork` | `subagent` starts fresh; `subagent_fork` inherits this conversation. Both return an agent **name**. Continue with `send_message({ agent: "<name>", ... })`; use `list_agents` and `wait_agent` to inspect and wait. There is no generic agent-type field; a deployment may expose an optional `agent_preset` enum, and only ids shown in the tool schema are valid. |
+| `AskUserQuestion` | `ask_user_question` | Use it for concrete choices with options, missing-information prompts, or confirmations. Ask open-ended questions in plain assistant text, not as multiple-choice. |
 | `WebSearch` / `WebFetch` | `web_search` / `web_fetch` | `web_search` exists only when the profile mounts it; `web_fetch` fetches one URL. |
 | `LS` | `glob` + `read` | There is no dedicated `ls` tool. |
 | Hooks (PreToolUse etc.) | No hook required by this bundle | DSH profiles can mount optional Claude/Codex hook bridges, but this bundle's automatic bootstrap is the `superpowers:bootstrap` system-prompt section. Other workflows are enforced by the skills themselves. |
@@ -78,7 +78,8 @@ subagent({
   prompt: "<the complete filled prompt template>",
   provider: "<route provider>",            // optional pair from list_subagent_models
   model: "<route model>",                  // requires provider
-  // reasoning_effort: "<effort>"          // requires provider + model
+  // reasoning_effort: "<effort>",         // requires provider + model
+  // agent_preset: "<preset>"              // optional; only when schema lists this enum
 })
 ```
 
@@ -86,16 +87,27 @@ subagent({
 - Call `list_subagent_models` to discover authorized routes. If route selection
   is unavailable in the session, omit `provider`, `model`, and
   `reasoning_effort` and inherit the parent/configured default. DSH has no
-  universal cheap/standard/most-capable tier names.
+  universal cheap/standard/most-capable tier names. A fresh child starts in the
+  caller's workspace directory, but it does not inherit this skill's base
+  directory; pass absolute paths to any skill resources it must read.
 - The call returns `started subagent <name>` and completion arrives
-  asynchronously. Record the name. Send fix rounds with
+  asynchronously. Record the name. When only waiting for children remains, end
+  your turn instead of sleeping or polling: a completion notice starts a new
+  turn. If you must wait within the current turn, call
+  `wait_agent({ timeout_ms })` with a bounded stretch from 10000 through
+  3600000 (five to ten minutes is 300000 through 600000). It returns
+  immediately when new input is pending, otherwise `{ "timedOut": true }`.
+  `list_agents({})` reports live children as `running` or `inactive`;
+  `inactive` does not prove completion, so chase a child that finished without
+  reporting. Send fix rounds or follow-ups with
   `send_message({ agent: "<name>", message: "..." })`; do not invent a
-  continuation id.
+  continuation id. Use `interrupt_agent({ agent: "<name>" })` to ask a child
+  to stop.
 - `subagent_fork` has no model-selection fields.
 
-Named agents (`Task (superpowers:code-reviewer)`) do not exist on DSH. Follow
-the skills' own dispatch form instead: `subagent` with the filled prompt
-template the skill names (`code-reviewer.md`, `implementer-prompt.md`, ...).
+Follow the skills' own dispatch form instead of named agent types (`Task
+(superpowers:code-reviewer)`): use `subagent` with the filled prompt template
+the skill names (`code-reviewer.md`, `implementer-prompt.md`, ...).
 
 ## DSH-specific tools superpowers should know about
 
@@ -105,6 +117,9 @@ template the skill names (`code-reviewer.md`, `implementer-prompt.md`, ...).
   results - the DSH-native way to run `dispatching-parallel-agents` at scale.
 - `schedule_*`: durable reminders that re-deliver a prompt into this session.
 - `skill`: loads a skill's full instructions (see above).
+- `timeline_*` and `team_task_*`: optional session/tree planning and shared
+  task-board tools when the profile mounts them; use them for durable task
+  tracking alongside the skill's own plan ledger.
 - `enter_worktree` / `exit_worktree`: host-managed worktree entry and exit when
   the profile exposes them. Exit does not delete the worktree.
 
@@ -130,8 +145,11 @@ example:
 
 ```sh
 bash "<skill-dir>/scripts/task-brief" PLAN N
-node "<skill-dir>/render-graphs.js" "<skill-dir>"
+node "<writing-skills-skill-dir>/render-graphs.js" "<target-skill-dir>"
 ```
+
+`<target-skill-dir>` is the skill whose DOT diagrams you want rendered, not the
+writing-skills directory itself.
 
 Run helpers with the project as `workdir` (or pass `-C DIR` where supported).
 The execution helpers resolve the repository from the current directory via
@@ -158,9 +176,13 @@ is not enough). The launcher prints JSON containing `url`, `screen_dir`, and
 `state_dir`; save those values in the conversation. `$STATE_DIR` is not
 exported into later shell calls. If you did not capture stdout, read
 `<project>/.superpowers/brainstorm/<session>/state/server-info`. Stop the job
-with `job_kill` or the `stop-server.sh` helper. Do not launch `server.cjs`
-directly with `--project-dir` or `--open`: those flags belong to
-`start-server.sh`, not `server.cjs`.
+with `bash "<brainstorming-skill-dir>/scripts/stop-server.sh" "<session-dir>"`
+so it clears `server-info` and writes `server-stopped`. If you use `job_kill`
+instead, run `stop-server.sh` afterward; an abrupt kill alone leaves the state
+files claiming the server is alive. Do not launch `server.cjs` directly with
+`--project-dir` or `--open`: those flags belong to `start-server.sh`, not
+`server.cjs`. In every later step, substitute the literal absolute `state_dir`
+and `screen_dir` paths for the upstream guide's `$STATE_DIR` placeholders.
 
 On Windows, `bash` means Git for Windows (Git Bash). Having *a* `bash` on
 `PATH` is not enough: the WSL stub at `C:\Windows\System32\bash.exe` fails with
@@ -190,30 +212,26 @@ $DSH_HOME/sessions/<project-key>/<session-id>/session.v4.jsonl.zstd
 - `<session-id>` is the exact session id. A top-level session is normally
   `session-<uuid>`; a delegated child uses a bare `<uuid>`. Enumerate every
   child directory and classify by the header, never by the directory prefix.
-- Each file is a concatenation of independent zstd frames, one per record, so a
-  streaming zstd reader stops at the first frame. There is usually no `zstd` CLI;
-  decompress frame by frame with Node:
+- Each file is a concatenation of independent zstd frames, one per header or
+  durable event batch (not one per record), so a streaming zstd reader may stop
+  at the first frame. There is usually no `zstd` CLI. DSH's Node 24+ runtime
+  decodes the whole concatenated file with one call:
 
 ```bash
-node -e "
-const fs = require('fs'), z = require('zlib');
-const b = fs.readFileSync(process.argv[1]);
-const m = [0x28, 0xb5, 0x2f, 0xfd], offs = [];
-for (let i = 0; i <= b.length - 4; i++)
-  if (b[i] === m[0] && b[i+1] === m[1] && b[i+2] === m[2] && b[i+3] === m[3]) offs.push(i);
-offs.push(b.length);
-let out = '';
-for (let i = 0; i < offs.length - 1; i++) out += z.zstdDecompressSync(b.slice(offs[i], offs[i+1])).toString('utf8');
-process.stdout.write(out);
-" <file>
+node -e "const fs=require('fs'),z=require('zlib');process.stdout.write(z.zstdDecompressSync(fs.readFileSync(process.argv[1])).toString('utf8'))" <file>
 ```
 
+If a runtime rejects concatenated frames, decompress frame boundaries one at a
+time rather than treating each decoded frame as one record.
+
 The first record has `type: "session"` and is the header. Unlike later records
-it carries its fields at top level: `version`, `id`, `cwd`, `isSeeded`,
-`delegationDepth`, optional `origin` (`"subagent"`, `"side"`, or `"rewind"`),
-and optional `parentSession`. Later records are JSON lines with `type`, `seq`,
-`time`, and `data`, covering types such as `user/message`, `assistant/message`,
-`tool/call`, `tool/result`, `step/start`, `step/end`, and `turn/start`.
+its fields are at top level. Required fields include `type`, `version`, `id`,
+`createdAt`, `isSeeded`, and `delegationDepth`; optional fields are `cwd`,
+`parentSession`, `origin` (`"subagent"`, `"side"`, or `"rewind"`), and
+`agentPreset`. Later records are JSON lines with `type`, `seq`, `time`, and
+`data`, covering types such as `user/message`, `assistant/message`, `tool/call`,
+`tool/result`, `step/start`, `step/end`, and `turn/start`; records may also
+carry fields such as `surfaceOp` or `sourceEventSeqs`.
 **Verify every field meaning against the records you actually read** - never
 infer a format from another harness.
 

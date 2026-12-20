@@ -109,8 +109,10 @@ text as one input.
   documentation changes are added where they belong. Only the upstream-derived
   part of the tree is overwritten by a sync.
 - The synced release is recorded in `package.json` as
-  `dsh.superpowersUpstream`. It is currently `v7.1.0`. Updating it is a
-  deliberate act: fetch that release, re-run the sync, then run
+  `dsh.superpowersUpstream`, with the snapshot commit in
+  `dsh.superpowersUpstreamCommit`. They are currently `v7.1.0` and
+  `2c6a1a3fc30fcd459eb1f860a579b0fce46f2889` (`origin/dev`). Updating either is
+  a deliberate act: fetch that upstream revision, re-run the sync, then run
   `pnpm run verify`.
 - `refers/` is reference material and is never committed.
 

@@ -5,6 +5,19 @@ description: Use when implementation is complete, all tests pass, and you need t
 
 # Finishing a Development Branch
 
+> **DeepSeek Harness note.** DSH shell calls are stateless: variables such as
+> `GIT_DIR`, `GIT_COMMON`, `WORKTREE_PATH`, or `MAIN_ROOT` assigned in one
+> `bash`/`pwsh` call do not survive into the next call. Capture and print the
+> absolute paths at Step 2, keep them in the conversation or ledger, and
+> substitute those literal paths in later commands, pass `workdir`, or use
+> `git -C <path>`. Run any multi-line block that defines and uses its own
+> variables in one shell call. Do not rely on `cd` from an earlier call.
+> A worktree created by `enter_worktree` is host-owned: `exit_worktree` returns
+> to the source checkout but leaves the worktree and branch in place. Git
+> refuses `git branch -d` while that linked worktree still checks out the
+> branch; do not force it. Report that the worktree and branch remain for the
+> host or your human partner to clean up.
+
 ## Overview
 
 **Core principle:** Verify tests → Detect environment → Present options → Execute choice → Clean up.
@@ -46,8 +59,12 @@ Tests failing (<N> failures). Must fix before completing:
 GIT_DIR=$(cd "$(git rev-parse --git-dir)" 2>/dev/null && pwd -P)
 GIT_COMMON=$(cd "$(git rev-parse --git-common-dir)" 2>/dev/null && pwd -P)
 # Capture now, while still inside the workspace — Step 5 changes directory
-# before cleanup (Step 6) needs this value
+# before cleanup (Step 6) needs this value. Print the paths so a later
+# stateless DSH shell call can substitute the literal values.
 WORKTREE_PATH=$(git rev-parse --show-toplevel)
+MAIN_ROOT=$(git -C "$(git rev-parse --git-common-dir)/.." rev-parse --show-toplevel)
+printf 'GIT_DIR=%s\nGIT_COMMON=%s\nWORKTREE_PATH=%s\nMAIN_ROOT=%s\n' \
+  "$GIT_DIR" "$GIT_COMMON" "$WORKTREE_PATH" "$MAIN_ROOT"
 ```
 
 If `GIT_DIR != GIT_COMMON`, list files that exist only in this worktree:
@@ -220,8 +237,8 @@ print nothing (`git worktree remove` deletes `.superpowers/` without
 refusing):
 
 ```bash
-git worktree remove "$WORKTREE_PATH"
-git worktree prune  # Self-healing: clean up any stale registrations
+git -C "<MAIN_ROOT>" worktree remove "<WORKTREE_PATH>"
+git -C "<MAIN_ROOT>" worktree prune  # Self-healing: clean up any stale registrations
 ```
 
 **If removal is refused** (`contains modified or untracked files`), or

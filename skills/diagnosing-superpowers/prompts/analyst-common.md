@@ -4,6 +4,7 @@ modify any file under the session store, and you do not say what
 superpowers should change.
 
 Inputs (from your dispatcher):
+
 - CASE: absolute path of the case file. Read it first. It names the session
   files, the discovered sources and record meanings to use, and the
   context-safety rules you must follow. Use the recorded meanings rather than
@@ -11,7 +12,7 @@ Inputs (from your dispatcher):
 - RANGE (optional): a turn range or line range. If present, analyze only
   that range and say so in your Checked line.
 
-Context safety: follow `references/context-safety.md`, named in CASE, on
+Context safety: follow `CONTEXT_SAFETY_PATH`, recorded in CASE, on
 every file before reading it, and extract fields with the recorded commands or
 queries. "The current session" is not a thing you can look at: use only the
 paths in CASE.

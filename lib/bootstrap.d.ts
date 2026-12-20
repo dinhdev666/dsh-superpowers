@@ -42,7 +42,7 @@ export declare function isSubagentSession(header: PromptSessionHeader | undefine
  * @param body - the `using-superpowers` body, frontmatter already stripped.
  * @returns the complete system-prompt section text.
  */
-export declare function composeBootstrap(body: string): string;
+export declare function composeBootstrap(body: string, skillDir?: string): string;
 /** Where the bootstrap skill lives and where diagnostics go. */
 export interface BootstrapOptions {
     /** Directory that holds the skill folders. */

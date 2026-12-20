@@ -10,7 +10,8 @@ skills and capabilities; the shared skill text it derives from
 [obra/superpowers](https://github.com/obra/superpowers) is one input into it.
 
 - **Skills from two sources.** The catalog holds the upstream-derived
-  [obra/superpowers](https://github.com/obra/superpowers) v7.1.0 skills -
+  [obra/superpowers](https://github.com/obra/superpowers) v7.1.0 skills,
+  including the post-release fixes on its `dev` branch at commit `2c6a1a3` -
   test-driven development, systematic debugging, planning, code review, and
   collaboration - and this project's own first-party skills, which register the
   same way.
@@ -118,8 +119,8 @@ row configuration, and display metadata.
 
 ### Skills in the catalog
 
-The upstream-derived skills, synced from `obra/superpowers` v7.1.0, are the
-first source:
+The upstream-derived skills, synced from `obra/superpowers` v7.1.0 and the
+`dev` snapshot at commit `2c6a1a3`, are the first source:
 
 | Skill | Purpose |
 | --- | --- |
@@ -314,9 +315,11 @@ scope. Everything in the package outside the synced skill text is this project's
 own work.
 
 The synced release is recorded in `package.json` as `dsh.superpowersUpstream`
-(`v7.1.0`). Nothing fetches upstream at install time or at runtime. The generated
-tree holds the upstream skill set - 15 skills in 75 files today - plus any
-first-party skill the override layer adds.
+(`v7.1.0`), and the post-release snapshot as `dsh.superpowersUpstreamCommit`
+(`2c6a1a3fc30fcd459eb1f860a579b0fce46f2889`). Nothing fetches upstream at
+install time or at runtime. The generated tree holds the upstream skill set -
+15 skills in 75 files today - plus any first-party skill the override layer
+adds.
 
 `skills/` is **generated output**; do not hand-edit it. The sync script
 `scripts/sync-from-upstream.ts` rebuilds the tree from an upstream checkout and
@@ -353,8 +356,9 @@ To take a newer upstream release:
 2. Sync it: `node scripts/sync-from-upstream.ts <directory>`, or `pnpm run sync`
    to use the default `refers/superpowers` checkout. This rewrites `skills/`.
 3. Run `pnpm run verify`, then `pnpm run test`.
-4. Update `dsh.superpowersUpstream` in `package.json` to the release you synced.
-   The sync warns when the recorded version and the checkout disagree.
+4. Update `dsh.superpowersUpstream` and `dsh.superpowersUpstreamCommit` in
+   `package.json` to the release and snapshot you synced. The sync warns when
+   the recorded version and the checkout disagree.
 
 ## Development
 

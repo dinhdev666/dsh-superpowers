@@ -21,6 +21,10 @@ describe('DSH skill adaptations', () => {
     assert.match(text, /`enter_worktree` \/ `exit_worktree`/)
     assert.match(text, /`todo_write` is optional/)
     assert.match(text, /AGENTS\.md` and `CLAUDE\.md`/)
+    assert.match(text, /`agent_preset`/)
+    assert.match(text, /`wait_agent`/)
+    assert.match(text, /"<writing-skills-skill-dir>\/render-graphs\.js" "<target-skill-dir>"/)
+    assert.doesNotMatch(text, /node "<skill-dir>\/render-graphs\.js" "<skill-dir>"/)
     assert.doesNotMatch(text, /There is no `CLAUDE\.md` auto-loading/)
     assert.doesNotMatch(text, /DSH has no shell hooks/)
   })
@@ -36,13 +40,28 @@ describe('DSH skill adaptations', () => {
     const text = await readSkill('diagnosing-superpowers/references/session-discovery.md')
     assert.match(text, /bare `<uuid>`/)
     assert.match(text, /origin: "subagent"/)
+    assert.match(text, /createdAt/)
+    assert.match(text, /agentPreset/)
+    assert.match(text, /durable event batch/)
+    assert.match(text, /zstdDecompressSync/)
     assert.match(text, /top level/)
   })
 
   it('resolves diagnosing resource paths for fresh child contexts', async () => {
+    const header = await readSkill('diagnosing-superpowers/SKILL.md')
+    assert.match(header, /starts in the caller's workspace directory/)
+    assert.doesNotMatch(header, /does not inherit this skill\s+directory or its shell cwd/)
     assert.match(
       await readSkill('diagnosing-superpowers/prompts/plan-adherence.md'),
       /`<SKILL_DIR>\/prompts\/analyst-common\.md`/,
+    )
+    assert.match(
+      await readSkill('diagnosing-superpowers/prompts/similar-session.md'),
+      /`<SKILL_DIR>\/references\/context-safety\.md`/,
+    )
+    assert.match(
+      await readSkill('diagnosing-superpowers/prompts/analyst-common.md'),
+      /`CONTEXT_SAFETY_PATH`/,
     )
     assert.match(
       await readSkill('diagnosing-superpowers/prompts/scrub.md'),
@@ -62,6 +81,56 @@ describe('DSH skill adaptations', () => {
     const text = await readSkill('executing-plans/SKILL.md')
     assert.doesNotMatch(text, /prefer subagent-driven-development; run the plan here/)
     assert.match(text, /Honor that choice/)
+  })
+
+  it('adapts SDD model selection and waiting to DSH routes and async completion', async () => {
+    const skill = await readSkill('subagent-driven-development/SKILL.md')
+    assert.match(skill, /list_subagent_models/)
+    assert.match(skill, /end your\s+turn/)
+    assert.match(skill, /wait_agent/)
+    assert.doesNotMatch(skill, /Always specify the model explicitly/)
+    assert.doesNotMatch(skill, /use a fast, cheap model|use the cheapest tier|one tier above|most capable available model/)
+
+    for (const path of [
+      'subagent-driven-development/task-reviewer-prompt.md',
+      'subagent-driven-development/re-review-prompt.md',
+    ]) {
+      const text = await readSkill(path)
+      assert.doesNotMatch(text, /\[MODEL\]/, path)
+      assert.match(text, /list_subagent_models/, path)
+    }
+
+    const finalReview = await readSkill('subagent-driven-development/references/final-review.md')
+    assert.match(finalReview, /returned route/)
+    assert.doesNotMatch(finalReview, /most capable available model/)
+
+    const fixLoop = await readSkill('subagent-driven-development/references/fix-loop.md')
+    assert.match(fixLoop, /returned route/)
+    assert.doesNotMatch(fixLoop, /more capable model/)
+  })
+
+  it('keeps worktree and finishing guidance valid in stateless DSH shells', async () => {
+    const worktrees = await readSkill('using-git-worktrees/SKILL.md')
+    assert.doesNotMatch(worktrees, /cleanup automatically/)
+    assert.match(worktrees, /enter_worktree/)
+
+    const finishing = await readSkill('finishing-a-development-branch/SKILL.md')
+    assert.match(finishing, /DeepSeek Harness note/)
+    assert.match(finishing, /stateless/)
+    assert.match(finishing, /WORKTREE_PATH/)
+    assert.match(finishing, /exit_worktree/)
+  })
+
+  it('tells DSH agents to substitute literal visual companion session paths', async () => {
+    const text = await readSkill('brainstorming/visual-companion.md')
+    assert.match(text, /<state_dir>/)
+    assert.match(text, /not shell\s+environment variables|not exported/)
+  })
+
+  it('resolves the systematic-debugging polluter helper from its skill directory', async () => {
+    const text = await readSkill('systematic-debugging/root-cause-tracing.md')
+    assert.match(text, /bash "<systematic-debugging-skill-dir>\/find-polluter\.sh"/)
+    assert.doesNotMatch(text, /bash \.\/find-polluter\.sh/)
   })
 
   it('translates subagent templates to DSH dispatch parameters', async () => {

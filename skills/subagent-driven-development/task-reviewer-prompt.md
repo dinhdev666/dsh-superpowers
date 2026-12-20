@@ -188,7 +188,9 @@ subagent (DSH: no agent type; give description and prompt):
 ```
 
 **Placeholders:**
-- `[MODEL]` — REQUIRED: reviewer model per SKILL.md Model Selection
+
+- Optional route: choose `provider` + `model` from `list_subagent_models`
+  per SKILL.md Model Selection; omit both to inherit the default
 - `[BRIEF_FILE]` — REQUIRED: the task brief file (`bash scripts/task-brief PLAN N`,
   run by its absolute path, from the working tree you're executing in,
   prints the path; same file the implementer worked from)

@@ -6,8 +6,8 @@ description: Use when a superpowers session went wrong and your human partner wa
 # Diagnosing Superpowers
 
 > **DeepSeek Harness note.** Resolve `<SKILL_DIR>` from the base directory
-> the `skill` tool reports. A fresh `subagent` does not inherit this skill
-> directory or its shell cwd, so replace every relative prompt or reference
+> the `skill` tool reports. A fresh `subagent` starts in the caller's workspace directory
+> but does not inherit this skill directory, so replace every relative prompt or reference
 > path (`prompts/<file>`, `references/<file>`) with `<SKILL_DIR>/<file>` before
 > dispatching an analyst, scrubber, or matcher. Write
 > `CONTEXT_SAFETY_PATH=<SKILL_DIR>/references/context-safety.md` in the

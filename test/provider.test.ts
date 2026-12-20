@@ -75,6 +75,21 @@ describe('discoverSkills', () => {
     assert.equal(listed.complete, false)
   })
 
+  it('marks an unreadable skill file as incomplete instead of confirmed absent', async () => {
+    const isolated = await mkdtemp(join(tmpdir(), 'dsh-superpowers-unreadable-'))
+    try {
+      await mkdir(join(isolated, 'blocked-skill', 'SKILL.md'), { recursive: true })
+      const provider = createSkillProvider({ root: isolated })
+      const listed = await provider.list({})
+      assert.ok('candidates' in listed)
+      if (!('candidates' in listed)) return
+      assert.deepEqual(listed.candidates, [])
+      assert.equal(listed.complete, false)
+    } finally {
+      await rm(isolated, { recursive: true, force: true })
+    }
+  })
+
   it('stops on an aborted signal', async () => {
     const controller = new AbortController()
     controller.abort()
