@@ -19,8 +19,8 @@
  * @module dsh-superpowers/bootstrap
  */
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 import { LOG_PREFIX, SKILL_FILE_NAME } from './constants.ts'
 import { parseSkillDocument } from './frontmatter.ts'
@@ -141,46 +141,100 @@ export interface BootstrapOptions {
   readonly logger?: HostLogger | undefined
 }
 
+/** The bootstrap text provider plus a cache invalidation hook for live roots. */
+export interface BootstrapTextProvider {
+  /** Return the bootstrap for top-level sessions and empty text for subagents. */
+  (context: AssembleContext): string
+  /** Drop a cached successful load so the next assembly re-reads the file. */
+  invalidate(): void
+}
+
+/** Include the OS error code when a read failure carries one. */
+function describeReadError(error: unknown): string {
+  if (error instanceof Error) {
+    const code = (error as NodeJS.ErrnoException).code
+    return code === undefined ? error.message : `${code}: ${error.message}`
+  }
+  return String(error)
+}
+
+interface BootstrapCandidate {
+  readonly path: string
+  readonly directory: string
+}
+
+/** Resolve only a symlink to its target, leaving an ordinary path unchanged. */
+function resolvedEntryPath(path: string): string {
+  try {
+    return lstatSync(path).isSymbolicLink() ? realpathSync(path) : path
+  } catch {
+    return path
+  }
+}
+
+/** The bootstrap entry forms discovery accepts, in precedence order. */
+function bootstrapCandidates(root: string): readonly BootstrapCandidate[] {
+  const directory = join(root, BOOTSTRAP_SKILL)
+  const flatPath = join(root, `${BOOTSTRAP_SKILL}.md`)
+  return [
+    { path: join(directory, SKILL_FILE_NAME), directory: resolvedEntryPath(directory) },
+    { path: flatPath, directory: dirname(resolvedEntryPath(flatPath)) },
+  ]
+}
+
 /**
  * Build the section's text provider.
  *
- * The body is read once per registration and cached, because the provider runs
- * for every assembly. A missing or invalid skill file withdraws the section
- * (empty text) and is reported once through the logger instead of failing the
- * plugin, so a packaging mistake cannot stop a profile from loading.
+ * A successful body is cached because the provider runs for every assembly.
+ * Failures are never cached: a missing, unreadable, or invalid skill file
+ * withdraws the registered section (empty text) and is reported once per
+ * distinct failure instead of failing the plugin, so repairing the file
+ * recovers without a reload. A watcher can call {@link BootstrapTextProvider.invalidate}
+ * to drop a successful cache after the skill is edited.
  *
  * @param options - skill root and optional logger.
  * @returns a provider that yields the bootstrap for top-level sessions only.
  */
 export function createBootstrapText(
   options: BootstrapOptions,
-): (context: AssembleContext) => string {
-  let loaded = false
-  let cached = ''
+): BootstrapTextProvider {
+  let cached: string | undefined
+  let lastFailure: string | undefined
 
   const load = (): string => {
-    if (loaded) return cached
-    loaded = true
-    const path = join(options.root, BOOTSTRAP_SKILL, SKILL_FILE_NAME)
-    let text: string
-    try {
-      text = readFileSync(path, 'utf8')
-    } catch {
-      options.logger?.warn(
-        `${LOG_PREFIX} cannot read ${path}; the session bootstrap was not registered`,
-      )
+    if (cached !== undefined) return cached
+    const failures: string[] = []
+    for (const candidate of bootstrapCandidates(options.root)) {
+      let text: string
+      try {
+        text = readFileSync(candidate.path, 'utf8')
+      } catch (error) {
+        failures.push(`cannot read ${candidate.path} (${describeReadError(error)})`)
+        continue
+      }
+      const parsed = parseSkillDocument(text)
+      if (!parsed.ok) {
+        failures.push(`${candidate.path} is invalid (${parsed.reason})`)
+        continue
+      }
+      cached = composeBootstrap(parsed.body, candidate.directory)
+      lastFailure = undefined
       return cached
     }
-    const parsed = parseSkillDocument(text)
-    if (!parsed.ok) {
+    const failure = failures.join('; ')
+    if (lastFailure !== failure) {
+      lastFailure = failure
       options.logger?.warn(
-        `${LOG_PREFIX} ${path} is invalid (${parsed.reason}); the session bootstrap was not registered`,
+        `${LOG_PREFIX} ${failure}; the registered session bootstrap section is withdrawn`,
       )
-      return cached
     }
-    cached = composeBootstrap(parsed.body, join(options.root, BOOTSTRAP_SKILL))
-    return cached
+    return ''
   }
 
-  return (context) => (isSubagentSession(context.session?.header) ? '' : load())
+  const provider = ((context: AssembleContext): string =>
+    isSubagentSession(context.session?.header) ? '' : load()) as BootstrapTextProvider
+  provider.invalidate = (): void => {
+    cached = undefined
+  }
+  return provider
 }

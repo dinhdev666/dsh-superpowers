@@ -78,13 +78,90 @@ describe('createBootstrapText', () => {
     assert.equal(text({}), first)
   })
 
+  it('loads a flat using-superpowers.md entry in a custom root', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-superpowers-flat-bootstrap-'))
+    try {
+      await writeFile(
+        join(root, 'using-superpowers.md'),
+        '---\nname: using-superpowers\ndescription: Flat bootstrap fixture\n---\n\nFLAT_BOOTSTRAP_BODY\n',
+        'utf8',
+      )
+      const text = createBootstrapText({ root })
+      const rendered = text({})
+      assert.match(rendered, /FLAT_BOOTSTRAP_BODY/)
+      assert.ok(rendered.includes(`${root}/references/dsh-tools.md`))
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('falls back to a valid flat entry when the directory entry is invalid', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-superpowers-flat-fallback-'))
+    try {
+      await mkdir(join(root, 'using-superpowers'), { recursive: true })
+      await writeFile(join(root, 'using-superpowers', 'SKILL.md'), 'invalid directory entry\n', 'utf8')
+      await writeFile(
+        join(root, 'using-superpowers.md'),
+        '---\nname: using-superpowers\ndescription: Flat fallback fixture\n---\n\nFLAT_FALLBACK_BODY\n',
+        'utf8',
+      )
+      const { logger, warnings } = warningSink()
+      const text = createBootstrapText({ root, logger })
+      assert.match(text({}), /FLAT_FALLBACK_BODY/)
+      assert.equal(warnings.length, 0)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('prefers a valid directory entry over a valid flat entry', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-superpowers-directory-precedence-'))
+    try {
+      await mkdir(join(root, 'using-superpowers'), { recursive: true })
+      await writeFile(
+        join(root, 'using-superpowers', 'SKILL.md'),
+        '---\nname: using-superpowers\ndescription: Directory fixture\n---\n\nDIRECTORY_BOOTSTRAP_BODY\n',
+        'utf8',
+      )
+      await writeFile(
+        join(root, 'using-superpowers.md'),
+        '---\nname: using-superpowers\ndescription: Flat fixture\n---\n\nFLAT_BOOTSTRAP_BODY\n',
+        'utf8',
+      )
+      const text = createBootstrapText({ root })
+      const rendered = text({})
+      assert.match(rendered, /DIRECTORY_BOOTSTRAP_BODY/)
+      assert.doesNotMatch(rendered, /FLAT_BOOTSTRAP_BODY/)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('reports both invalid bootstrap entry forms', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-superpowers-both-invalid-'))
+    try {
+      await mkdir(join(root, 'using-superpowers'), { recursive: true })
+      await writeFile(join(root, 'using-superpowers', 'SKILL.md'), 'invalid directory entry\n', 'utf8')
+      await writeFile(join(root, 'using-superpowers.md'), 'invalid flat entry\n', 'utf8')
+      const { logger, warnings } = warningSink()
+      const text = createBootstrapText({ root, logger })
+      assert.equal(text({}), '')
+      assert.equal(warnings.length, 1)
+      assert.match(warnings[0] ?? '', /using-superpowers\/SKILL\.md is invalid/)
+      assert.match(warnings[0] ?? '', /using-superpowers\.md is invalid/)
+      assert.match(warnings[0] ?? '', /registered session bootstrap section is withdrawn/)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   it('withdraws the section for a dispatched subagent session', () => {
     const text = createBootstrapText({ root: skillsRoot })
     const child: AssembleContext = { session: { header: { delegationDepth: 1 } } }
     assert.equal(text(child), '')
   })
 
-  it('withdraws the section and warns once when the skill is missing', async () => {
+  it('withdraws the registered section and warns once when the skill is missing', async () => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-superpowers-'))
     try {
       const { logger, warnings } = warningSink()
@@ -92,7 +169,8 @@ describe('createBootstrapText', () => {
       assert.equal(text({}), '')
       assert.equal(text({}), '')
       assert.equal(warnings.length, 1)
-      assert.match(warnings[0] ?? '', /session bootstrap was not registered/)
+      assert.match(warnings[0] ?? '', /registered session bootstrap section is withdrawn/)
+      assert.match(warnings[0] ?? '', /ENOENT/)
     } finally {
       await rm(root, { recursive: true, force: true })
     }
@@ -107,6 +185,91 @@ describe('createBootstrapText', () => {
       assert.equal(createBootstrapText({ root, logger })({}), '')
       assert.equal(warnings.length, 1)
       assert.match(warnings[0] ?? '', /is invalid/)
+      assert.match(warnings[0] ?? '', /registered session bootstrap section is withdrawn/)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('recovers after a missing skill file is created without a reload', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-superpowers-'))
+    try {
+      const { logger, warnings } = warningSink()
+      const text = createBootstrapText({ root, logger })
+      assert.equal(text({}), '')
+      assert.equal(warnings.length, 1)
+      await mkdir(join(root, 'using-superpowers'), { recursive: true })
+      await writeFile(
+        join(root, 'using-superpowers', 'SKILL.md'),
+        '---\nname: using-superpowers\ndescription: Bootstrap fixture\n---\n\nRECOVERED_BOOTSTRAP_BODY\n',
+        'utf8',
+      )
+      const recovered = text({})
+      assert.match(recovered, /RECOVERED_BOOTSTRAP_BODY/)
+      assert.equal(text({}), recovered)
+      assert.equal(warnings.length, 1, 'recovery must not add a warning')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('recovers after an invalid skill file is repaired without a reload', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-superpowers-'))
+    try {
+      await mkdir(join(root, 'using-superpowers'), { recursive: true })
+      const file = join(root, 'using-superpowers', 'SKILL.md')
+      await writeFile(file, 'no frontmatter here\n', 'utf8')
+      const { logger, warnings } = warningSink()
+      const text = createBootstrapText({ root, logger })
+      assert.equal(text({}), '')
+      assert.equal(text({}), '')
+      assert.equal(warnings.length, 1)
+      await writeFile(
+        file,
+        '---\nname: using-superpowers\ndescription: Repaired fixture\n---\n\nREPAIRED_BOOTSTRAP_BODY\n',
+        'utf8',
+      )
+      assert.match(text({}), /REPAIRED_BOOTSTRAP_BODY/)
+      assert.equal(warnings.length, 1)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('warns again only when the failure reason changes', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-superpowers-'))
+    try {
+      const { logger, warnings } = warningSink()
+      const text = createBootstrapText({ root, logger })
+      assert.equal(text({}), '')
+      assert.equal(text({}), '')
+      assert.equal(warnings.length, 1)
+      await mkdir(join(root, 'using-superpowers'), { recursive: true })
+      await writeFile(join(root, 'using-superpowers', 'SKILL.md'), 'still invalid\n', 'utf8')
+      assert.equal(text({}), '')
+      assert.equal(warnings.length, 2, 'an invalid file is a distinct failure from a missing one')
+      assert.match(warnings[1] ?? '', /is invalid/)
+      assert.equal(text({}), '')
+      assert.equal(warnings.length, 2)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('invalidates a cached success so an edited body is re-read', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-superpowers-'))
+    try {
+      await mkdir(join(root, 'using-superpowers'), { recursive: true })
+      const file = join(root, 'using-superpowers', 'SKILL.md')
+      const document = (body: string): string =>
+        `---\nname: using-superpowers\ndescription: Editable fixture\n---\n\n${body}\n`
+      await writeFile(file, document('FIRST_BOOTSTRAP_BODY'), 'utf8')
+      const text = createBootstrapText({ root })
+      assert.match(text({}), /FIRST_BOOTSTRAP_BODY/)
+      await writeFile(file, document('SECOND_BOOTSTRAP_BODY'), 'utf8')
+      assert.match(text({}), /FIRST_BOOTSTRAP_BODY/, 'a successful load stays cached')
+      text.invalidate()
+      assert.match(text({}), /SECOND_BOOTSTRAP_BODY/)
     } finally {
       await rm(root, { recursive: true, force: true })
     }

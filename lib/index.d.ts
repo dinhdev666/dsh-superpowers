@@ -16,6 +16,18 @@ import { PACKAGED_SKILL_RANK, type PluginContext } from './types.ts';
 export declare const name = "dsh-superpowers";
 /** The registry services this plugin consumes. */
 export declare const inject: readonly ["skills"];
+/** Grace period before a missing optional prompt service is reported. */
+export declare const PROMPT_READINESS_TIMEOUT_MS = 50;
+/**
+ * Injectable scheduling hooks for the bounded optional-service readiness check.
+ * Cordis calls `apply(ctx, config)` with the defaults; tests can supply a manual
+ * scheduler to open and close the readiness window deterministically.
+ */
+export interface PluginRuntime {
+    readonly readinessTimeoutMs?: number | undefined;
+    readonly setTimeout?: (callback: () => void, milliseconds: number) => unknown;
+    readonly clearTimeout?: (handle: unknown) => void;
+}
 /** Options the bundle row may carry. */
 export interface Config {
     /** Override the packaged skill directory. Defaults to `<package>/skills`. */
@@ -26,6 +38,16 @@ export interface Config {
      * discoverable through the catalog only.
      */
     bootstrap?: boolean;
+    /**
+     * Watch a mutable `skillsDir` recursively. Defaults to `false`; when true a
+     * debounced change invalidates the catalog and the bootstrap cache so new or
+     * edited skills appear without reloading the profile.
+     */
+    watch?: boolean;
+    /** When present, only these kebab-case skill names are registered. */
+    enabledSkills?: readonly string[];
+    /** Kebab-case skill names to exclude; a name on both lists is disabled. */
+    disabledSkills?: readonly string[];
 }
 /** A compile-time-free Standard Schema result, the shape DSH validates rows with. */
 interface ConfigIssue {
@@ -55,7 +77,7 @@ export declare const Config: ConfigSchema;
  * @param ctx - harness context that carries the skill registry.
  * @param config - optional row config with a skill-directory override.
  */
-export declare function apply(ctx: PluginContext, config?: Config): void;
+export declare function apply(ctx: PluginContext, config?: Config, runtime?: PluginRuntime): void;
 /**
  * Resolve the packaged `skills/` directory from the module URL.
  * @param moduleUrl - `import.meta.url` of this module.

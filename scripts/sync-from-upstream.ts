@@ -5,494 +5,664 @@
  *
  * Usage:
  *   node scripts/sync-from-upstream.ts [upstream-dir] [--out <dir>]
- *   node scripts/sync-from-upstream.ts --check [--out <dir>]
+ *   node scripts/sync-from-upstream.ts --check [--out <dir>] [--manifest <file>]
+ *   node scripts/sync-from-upstream.ts --dry-run [--json] [--out <dir>]
+ *   node scripts/sync-from-upstream.ts --check-upstream [--json]
  *
- * `upstream-dir` defaults to `refers/superpowers`. `--out` points either mode at
+ * `upstream-dir` defaults to `refers/superpowers`. `--out` points every mode at
  * another skill tree, which is how a sync can be inspected without touching
  * `skills/`. `--check` writes nothing: it re-validates the tree on disk against
- * the DSH invariants below.
+ * the DSH invariants and, for the packaged tree or an explicit manifest, the
+ * complete generated-file hash manifest. `--dry-run` builds the tree in memory
+ * and reports added/changed/removed files without writing anything.
+ * `--check-upstream` reports recorded provenance against the checkout's
+ * release, HEAD, and dirty state, plus the anchor and transform summary.
  *
- * Upstream is the source of truth for the skills it ships, not for this project.
- * The package owns the catalog it publishes, the DSH wording those skills carry,
- * and any skill of its own; this script only decides how the upstream-derived
- * part of the tree is rebuilt:
+ * `--overrides <dir>` and `--package <file>` override the override layer and
+ * package manifest for fixture runs. `--strict-upstream` turns a provenance
+ * mismatch into a sync failure instead of a warning. `--json` emits one report
+ * object on stdout.
  *
- *   1. Every upstream skill body is copied, then `port/overrides/**` is replayed
- *      over the result. That layer carries this package's DSH-only files
- *      (currently `using-superpowers/references/dsh-tools.md`, which replaces
- *      the per-harness reference files upstream ships for Claude Code, Codex,
- *      Gemini, Pi, Antigravity, Hermes and Muse) and any first-party skill, a
- *      directory whose name upstream does not use.
- *   2. The transforms in `./lib/upstream-transforms.ts` rewrite upstream text
- *      that names another harness, another harness's home directory, or a bare
- *      script path.
- *   3. Every remaining `superpowers:` namespace prefix is stripped: the DSH
- *      skill registry addresses skills by bare name.
- *
- * A missing anchor fails the run loudly: upstream rewrote text this package
- * depends on, so a human must decide what the DSH wording becomes. Upstream is
- * free to adopt an adaptation itself, so a transform whose anchor is gone while
- * its replacement is already in place counts as satisfied rather than as a
- * dropped adaptation.
+ * A successful sync to the packaged tree updates `scripts/generated-skills.manifest.json`
+ * after the atomic swap. An explicit `--manifest <file>` is also updated by a
+ * sync; `--out` without `--manifest` never touches the committed manifest.
  *
  * @module scripts/sync-from-upstream
  */
-import { existsSync, rmdirSync, rmSync } from 'node:fs'
-import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { lstat, readFile, rm, rmdir } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-import { ILLUSTRATIVE_PATHS, packageRoot, toPosix, walkFiles } from './lib/skill-tree.ts'
 import {
-  HELPER_COMMANDS,
-  LEGACY_PATHS,
-  SKIPPED_UPSTREAM_FILES,
-  TRANSFORMS
-} from './lib/upstream-transforms.ts'
+  buildGeneratedManifest,
+  compareManifest,
+  parseManifest,
+  serializeManifest,
+  type GeneratedManifest
+} from './lib/generated-manifest.ts'
+import { packageRoot, readTreeSnapshot } from './lib/skill-tree.ts'
+import {
+  acquireSyncLock,
+  buildGeneratedTree,
+  createStaging,
+  firstPartySkillDirs,
+  readDestinationSnapshot,
+  swapDestination,
+  SyncError,
+  UPSTREAM_SKILLS,
+  writeFileAtomic,
+  writeSnapshot,
+  type GeneratedTree,
+  type SyncLock
+} from './lib/sync-engine.ts'
+import { collectTreeProblems } from './lib/tree-check.ts'
+import {
+  compareProvenance,
+  inspectUpstream,
+  readRecordedProvenance,
+  type ProvenanceComparison,
+  type RecordedProvenance,
+  type UpstreamCheckout
+} from './lib/upstream-provenance.ts'
+import { TRANSFORMS } from './lib/upstream-transforms.ts'
+import { diffSnapshots } from './lib/skill-tree.ts'
 
 const destSkills = join(packageRoot, 'skills')
-const overridesRoot = join(packageRoot, 'port', 'overrides')
+const defaultOverrides = join(packageRoot, 'port', 'overrides')
 const defaultUpstream = join(packageRoot, 'refers', 'superpowers')
+const defaultManifest = join(packageRoot, 'scripts', 'generated-skills.manifest.json')
+const defaultPackage = join(packageRoot, 'package.json')
 
-/**
- * The skill directories upstream ships. A directory in the generated tree that
- * is not on this list comes from the override layer, so it belongs to this
- * package rather than to upstream.
- */
-const UPSTREAM_SKILLS = [
-  'brainstorming',
-  'diagnosing-superpowers',
-  'dispatching-parallel-agents',
-  'executing-plans',
-  'finishing-a-development-branch',
-  'receiving-code-review',
-  'requesting-code-review',
-  'subagent-driven-development',
-  'systematic-debugging',
-  'test-driven-development',
-  'using-git-worktrees',
-  'using-superpowers',
-  'verification-before-completion',
-  'writing-plans',
-  'writing-skills'
-]
+// ---- command line ------------------------------------------------------------
 
-const TEXT_EXTENSIONS = new Set(['.md', '.markdown', '.txt', '.js', '.cjs', '.mjs', '.ts', '.sh', '.dot', '.html'])
-
-/**
- * File paths under `root`, relative to it and always `/`-separated.
- * @returns the files in the order the shared walker reports them.
- */
-async function walk(root: string): Promise<string[]> {
-  return (await walkFiles(root)).map((file) => toPosix(relative(root, file)))
-}
-
-function isTextFile(rel: string): boolean {
-  const dot = rel.lastIndexOf('.')
-  const slash = rel.lastIndexOf('/')
-  if (dot <= slash) return true
-  return TEXT_EXTENSIONS.has(rel.slice(dot))
-}
-
-/**
- * Read a text file with LF line endings. Line endings depend on how a checkout
- * was configured (`core.autocrlf`), never on the skill content, so both the
- * comparisons and the synced output normalize them.
- */
-async function readText(path: string): Promise<string> {
-  return (await readFile(path, 'utf8')).replace(/\r\n/g, '\n')
-}
-
-function clip(line: string): string {
-  const trimmed = line.trim()
-  return trimmed.length > 100 ? `${trimmed.slice(0, 100)}...` : trimmed
-}
-
-/**
- * Locate the expected block in `text` line by line, so a check failure says
- * which line diverged instead of only that the whole block is absent.
- */
-function describeMismatch(text: string, expected: string): string {
-  const lines = text.split('\n')
-  const wanted = expected.split('\n')
-  for (let start = 0; start + wanted.length <= lines.length; start += 1) {
-    if (lines[start] !== wanted[0]) continue
-    for (let offset = 1; offset < wanted.length; offset += 1) {
-      if (lines[start + offset] !== wanted[offset]) {
-        return (
-          `the block starts at line ${start + 1} and diverges at line ${start + offset + 1}:\n` +
-          `        expected: ${JSON.stringify(wanted[offset])}\n` +
-          `        actual:   ${JSON.stringify(lines[start + offset])}`
-        )
-      }
-    }
-    return `the block starts at line ${start + 1} but does not match completely`
-  }
-  return `the block's first line was not found: ${JSON.stringify(wanted[0])}`
+interface CliOptions {
+  upstreamArg?: string
+  outArg?: string
+  overridesArg?: string
+  packageArg?: string
+  manifestArg?: string
+  check: boolean
+  checkUpstream: boolean
+  dryRun: boolean
+  json: boolean
+  strictUpstream: boolean
 }
 
 function usage(problem?: string, code = 2): never {
   if (problem) console.error(`sync-from-upstream: ${problem}\n`)
-  console.error('usage: node scripts/sync-from-upstream.ts [upstream-dir] [--out <dir>] [--check]')
+  console.error('usage: node scripts/sync-from-upstream.ts [upstream-dir] [options]')
   console.error('')
-  console.error('  upstream-dir  obra/superpowers checkout (default: refers/superpowers)')
-  console.error('  --out <dir>   read or write this skill tree instead of skills/')
-  console.error('  --check       validate the tree against the DSH invariants; writes nothing')
+  console.error('  upstream-dir        obra/superpowers checkout (default: refers/superpowers)')
+  console.error('  --out <dir>         read or write this skill tree instead of skills/')
+  console.error('  --check             validate a tree and its manifest; writes nothing')
+  console.error('  --dry-run           report changes and transforms without writing')
+  console.error('  --check-upstream    report provenance, anchors, and transform summary')
+  console.error('  --json              print one machine-readable report object')
+  console.error('  --report json       alias for --json')
+  console.error('  --manifest <file>   generated manifest to compare or update')
+  console.error('  --overrides <dir>   override layer to replay (default: port/overrides)')
+  console.error('  --package <file>    package.json carrying recorded provenance')
+  console.error('  --strict-upstream   fail sync/dry-run on a provenance mismatch')
   process.exit(code)
 }
 
-// ---- command line ------------------------------------------------------------
-
-let upstreamArg: string | undefined
-let outArg: string | undefined
-let checkOnly = false
-
-const argv = process.argv.slice(2)
-for (let index = 0; index < argv.length; index += 1) {
-  const arg = argv[index]
-  if (arg === undefined) break
-  if (arg === '--check') {
-    checkOnly = true
-  } else if (arg === '--out') {
+function parseArgs(argv: readonly string[]): CliOptions {
+  const options: CliOptions = {
+    check: false,
+    checkUpstream: false,
+    dryRun: false,
+    json: false,
+    strictUpstream: false
+  }
+  const valueFor = (flag: string, index: number): { value: string; next: number } => {
     const value = argv[index + 1]
-    if (!value || value.startsWith('--')) usage('--out needs a directory')
-    outArg = value
-    index += 1
-  } else if (arg.startsWith('--out=')) {
-    outArg = arg.slice('--out='.length)
-  } else if (arg === '--help' || arg === '-h') {
-    usage(undefined, 0)
-  } else if (arg.startsWith('--')) {
-    usage(`unknown option ${arg}`)
-  } else if (upstreamArg === undefined) {
-    upstreamArg = arg
-  } else {
-    usage(`unexpected extra argument ${arg}`)
+    if (!value || value.startsWith('--')) usage(`${flag} needs a value`)
+    return { value, next: index + 1 }
+  }
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index]
+    if (arg === undefined) break
+    if (arg === '--check') options.check = true
+    else if (arg === '--check-upstream') options.checkUpstream = true
+    else if (arg === '--dry-run') options.dryRun = true
+    else if (arg === '--json') options.json = true
+    else if (arg === '--strict-upstream') options.strictUpstream = true
+    else if (arg === '--out') {
+      const { value, next } = valueFor('--out', index)
+      options.outArg = value
+      index = next
+    } else if (arg.startsWith('--out=')) options.outArg = arg.slice('--out='.length)
+    else if (arg === '--overrides') {
+      const { value, next } = valueFor('--overrides', index)
+      options.overridesArg = value
+      index = next
+    } else if (arg.startsWith('--overrides=')) options.overridesArg = arg.slice('--overrides='.length)
+    else if (arg === '--package') {
+      const { value, next } = valueFor('--package', index)
+      options.packageArg = value
+      index = next
+    } else if (arg.startsWith('--package=')) options.packageArg = arg.slice('--package='.length)
+    else if (arg === '--manifest') {
+      const { value, next } = valueFor('--manifest', index)
+      options.manifestArg = value
+      index = next
+    } else if (arg.startsWith('--manifest=')) options.manifestArg = arg.slice('--manifest='.length)
+    else if (arg === '--report') {
+      const { value, next } = valueFor('--report', index)
+      if (value !== 'json') usage('--report currently supports only "json"')
+      options.json = true
+      index = next
+    } else if (arg.startsWith('--report=')) {
+      const value = arg.slice('--report='.length)
+      if (value !== 'json') usage('--report currently supports only "json"')
+      options.json = true
+    } else if (arg === '--help' || arg === '-h') usage(undefined, 0)
+    else if (arg.startsWith('--')) usage(`unknown option ${arg}`)
+    else if (options.upstreamArg === undefined) options.upstreamArg = arg
+    else usage(`unexpected extra argument ${arg}`)
+  }
+  const modes = [options.check, options.checkUpstream, options.dryRun].filter(Boolean).length
+  if (modes > 1) usage('choose only one of --check, --dry-run, and --check-upstream')
+  return options
+}
+
+// ---- shared reporting helpers ------------------------------------------------
+
+interface TransformReport {
+  total: number
+  rewritten: number
+  adoptedUpstream: number
+  satisfied: number
+  rewrittenNames: string[]
+  adoptedNames: string[]
+  anchorsMissing: number
+}
+
+function transformReport(tree: GeneratedTree | null): TransformReport {
+  if (tree === null) {
+    return {
+      total: TRANSFORMS.length,
+      rewritten: 0,
+      adoptedUpstream: 0,
+      satisfied: 0,
+      rewrittenNames: [],
+      adoptedNames: [],
+      anchorsMissing: 0
+    }
+  }
+  return {
+    total: tree.transforms.total,
+    rewritten: tree.transforms.rewritten.length,
+    adoptedUpstream: tree.transforms.adoptedUpstream.length,
+    satisfied: tree.transforms.satisfied.length,
+    rewrittenNames: tree.transforms.rewritten,
+    adoptedNames: tree.transforms.adoptedUpstream,
+    anchorsMissing: tree.transforms.anchorProblems.length
   }
 }
 
-const dest = outArg === undefined ? destSkills : resolve(outArg)
+function upstreamReport(checkout: UpstreamCheckout): Record<string, unknown> {
+  return {
+    root: checkout.root,
+    version: checkout.version,
+    isGit: checkout.isGit,
+    head: checkout.head,
+    dirty: checkout.dirty,
+    dirtyFiles: checkout.dirtyFiles
+  }
+}
+
+function provenanceReport(
+  recorded: RecordedProvenance,
+  comparison: ProvenanceComparison
+): Record<string, unknown> {
+  return {
+    recordedVersion: recorded.version,
+    recordedCommit: recorded.commit,
+    matches: comparison.ok,
+    issues: comparison.issues,
+    notes: comparison.notes
+  }
+}
+
+function printJson(report: Record<string, unknown>): void {
+  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function printFailure(message: string): void {
+  console.error(`\n[FAIL] ${message}\n`)
+}
+
+function emitProvenanceWarnings(comparison: ProvenanceComparison): void {
+  for (const issue of comparison.issues) console.warn(`[warn] ${issue}`)
+  for (const note of comparison.notes) console.warn(`[warn] ${note}`)
+}
 
 // ---- check mode --------------------------------------------------------------
 
-/**
- * Skill directories the override layer adds: an override directory whose name
- * no upstream skill uses is a first-party skill, and the checker must expect it.
- * @returns the first-party skill directory names, sorted.
- */
-async function firstPartySkillDirs(): Promise<string[]> {
-  const entries = await readdir(overridesRoot, { withFileTypes: true })
-  return entries
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .filter((name) => !UPSTREAM_SKILLS.includes(name))
-    .sort()
-}
-
-async function checkTree(root: string): Promise<void> {
+async function runCheckMode(options: {
+  dest: string
+  overridesRoot: string
+  manifestPath: string | null
+  json: boolean
+}): Promise<number> {
+  const { dest, overridesRoot, manifestPath, json } = options
+  const info = await lstat(dest).catch(() => null)
+  if (info === null || !info.isDirectory()) {
+    console.error(`sync-from-upstream --check: no skill tree at ${dest}`)
+    return 1
+  }
   const problems: string[] = []
-  const bad = (message: string): void => {
-    problems.push(message)
+  let files = new Map<string, Buffer>()
+  let overrides = new Map<string, Buffer>()
+  let firstParty: string[] = []
+  try {
+    files = await readTreeSnapshot(dest)
+  } catch (error) {
+    problems.push(errorText(error))
   }
-
-  if (!existsSync(root)) {
-    console.error(`sync-from-upstream --check: no skill tree at ${root}`)
-    process.exit(1)
+  try {
+    overrides = await readTreeSnapshot(overridesRoot)
+    firstParty = await firstPartySkillDirs(overridesRoot)
+  } catch (error) {
+    problems.push(errorText(error))
   }
-
-  const topDirs = (await readdir(root, { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort()
-  const firstParty = await firstPartySkillDirs()
-  const expectedDirs = [...UPSTREAM_SKILLS, ...firstParty].sort()
-  if (topDirs.join('\n') !== expectedDirs.join('\n')) {
-    const added = topDirs.filter((name) => !expectedDirs.includes(name))
-    const removed = expectedDirs.filter((name) => !topDirs.includes(name))
-    if (added.length > 0) bad(`unexpected skill directories: ${added.join(', ')}`)
-    if (removed.length > 0) bad(`missing skill directories: ${removed.join(', ')}`)
-  }
-  for (const name of expectedDirs) {
-    if (!existsSync(join(root, name, 'SKILL.md'))) bad(`${name}/SKILL.md is missing`)
-  }
-  for (const rel of SKIPPED_UPSTREAM_FILES) {
-    if (existsSync(join(root, rel))) bad(`${rel} ships even though dsh-tools.md replaces it`)
-  }
-
-  // DSH-only files must match port/overrides byte for byte, or the next sync
-  // would change them without anyone reviewing the difference.
-  for (const rel of await walk(overridesRoot)) {
-    const target = join(root, rel)
-    if (!existsSync(target)) {
-      bad(`${rel} is missing from the tree although port/overrides ships it`)
-      continue
-    }
-    const [shipped, override] = await Promise.all([
-      readText(target).catch(() => null),
-      readText(join(overridesRoot, rel)).catch(() => null)
-    ])
-    if (shipped === null || override === null) bad(`${rel}: cannot compare text with port/overrides`)
-    else if (shipped !== override) bad(`${rel} differs from port/overrides/${rel}`)
-  }
-
-  const files = await walk(root)
-  for (const rel of files) {
-    if (!isTextFile(rel)) continue
-    const text = await readText(join(root, rel))
-    const mappingReference = rel.startsWith('using-superpowers/references/')
-
-    for (const [index, line] of text.split('\n').entries()) {
-      const where = `${rel}:${index + 1}`
-      if (!mappingReference && line.includes('superpowers:')) {
-        bad(`${where}: upstream namespace prefix survived: ${clip(line)}`)
-      }
-      for (const legacy of LEGACY_PATHS) {
-        if (line.includes(legacy)) bad(`${where}: another harness's home path survived (${legacy}): ${clip(line)}`)
-      }
-    }
-
-    // A helper named in prose must name the interpreter it runs under.
-    if (!mappingReference) {
-      for (const span of text.matchAll(/`([^`\n]+)`/g)) {
-        const command = span[1]
-        if (command === undefined) continue
-        const match = /^(?:\.\.\/[a-z0-9-]+\/)?scripts\/([A-Za-z0-9._-]+)/.exec(command)
-        if (!match) continue
-        const helper = match[1]
-        if (helper === undefined) continue
-        if (ILLUSTRATIVE_PATHS.has(`scripts/${helper}`)) continue
-        if (!HELPER_COMMANDS.has(helper)) continue
-        if (!/^(bash|node) /.test(command)) bad(`${rel}: helper invocation does not name its interpreter: ${command}`)
-      }
-    }
-
-    // A shipped helper must call its sibling helpers through ${BASH:-bash}.
-    if (rel.includes('/scripts/')) {
-      for (const match of text.matchAll(/(?:^|[=(|&;]\s*)"\$(?:sdd|here)\//gm)) {
-        bad(`${rel}: nested helper call is not wrapped in \${BASH:-bash}: ${clip(match[0])}`)
-      }
+  let manifest: GeneratedManifest | null = null
+  if (manifestPath !== null) {
+    try {
+      manifest = parseManifest(await readFile(manifestPath, 'utf8'))
+    } catch (error) {
+      problems.push(`cannot read generated manifest ${manifestPath}: ${errorText(error)}`)
     }
   }
+  const result = collectTreeProblems({
+    files,
+    overrides,
+    upstreamSkills: UPSTREAM_SKILLS,
+    firstPartySkills: firstParty,
+    manifest
+  })
+  const allProblems = [...new Set([...problems, ...result.problems])]
+  const ok = allProblems.length === 0
 
-  // Every adaptation must still be visible in the tree.
-  for (const transform of TRANSFORMS) {
-    if (transform.find === transform.replace) continue
-    const target = join(root, transform.file)
-    if (!existsSync(target)) {
-      bad(`${transform.file}: transform target is missing (${transform.name})`)
-      continue
-    }
-    const text = await readText(target)
-    // A replacement may legitimately repeat the anchor text it was built from
-    // (a block that keeps its first line), so test the anchor against the text
-    // that remains once the DSH replacement is removed.
-    const withoutReplacement = transform.replace.length > 0 ? text.replaceAll(transform.replace, '') : text
-    if (withoutReplacement.includes(transform.find)) {
-      bad(`${transform.file}: upstream anchor still present - ${transform.name}`)
-    }
-    if (transform.replace.length > 0 && !text.includes(transform.replace)) {
-      bad(`${transform.file}: DSH adaptation missing - ${transform.name}\n      ${describeMismatch(text, transform.replace)}`)
-    }
+  if (json) {
+    const drift = manifest === null ? null : compareManifest(manifest, files)
+    printJson({
+      command: 'check',
+      ok,
+      wrote: false,
+      destination: dest,
+      manifest: {
+        path: manifestPath,
+        updated: false,
+        ...(drift === null
+          ? {}
+          : {
+              drift: {
+                missing: drift.missing,
+                extra: drift.extra,
+                changed: drift.changed
+              }
+            })
+      },
+      files: { total: files.size },
+      transforms: { total: TRANSFORMS.length },
+      problems: allProblems
+    })
+    return ok ? 0 : 1
   }
 
-  const unique = [...new Set(problems)]
-  if (unique.length > 0) {
-    console.error(`sync-from-upstream --check: ${unique.length} problem(s) in ${root}\n`)
-    for (const problem of unique) console.error(`  - ${problem}`)
-    process.exit(1)
+  if (!ok) {
+    console.error(`sync-from-upstream --check: ${allProblems.length} problem(s) in ${dest}\n`)
+    for (const problem of allProblems) console.error(`  - ${problem}`)
+    return 1
   }
-  console.log(`sync-from-upstream --check: OK - ${root} satisfies the DSH invariants`)
+  console.log(`sync-from-upstream --check: OK - ${dest} satisfies the DSH invariants`)
   const firstPartyNote = firstParty.length === 0 ? '' : ` (${firstParty.length} first-party)`
-  console.log(`  ${expectedDirs.length} skills${firstPartyNote}, ${files.length} files, ${TRANSFORMS.length} adaptations`)
+  console.log(`  ${result.expectedDirs.length} skills${firstPartyNote}, ${result.fileCount} files, ${TRANSFORMS.length} adaptations`)
+  return 0
 }
 
-// ---- sync mode ---------------------------------------------------------------
+// ---- upstream status mode ----------------------------------------------------
 
-async function syncFromUpstream(upstreamRoot: string): Promise<void> {
-  const staging = join(dirname(dest), `${basename(dest)}.sync-tmp`)
+async function runStatusMode(options: {
+  upstreamRoot: string
+  overridesRoot: string
+  packagePath: string
+  json: boolean
+}): Promise<number> {
+  const { upstreamRoot, overridesRoot, packagePath, json } = options
+  const checkout = await inspectUpstream(upstreamRoot)
+  const recorded = await readRecordedProvenance(packagePath)
+  const comparison = compareProvenance(recorded, checkout)
+  let tree: GeneratedTree | null = null
+  const buildProblems: string[] = []
+  try {
+    tree = await buildGeneratedTree({ upstreamRoot, overridesRoot })
+  } catch (error) {
+    buildProblems.push(errorText(error))
+  }
+  const anchorProblems = tree?.transforms.anchorProblems ?? []
+  const problems = [
+    ...comparison.issues,
+    ...buildProblems,
+    ...anchorProblems.map((problem) => `anchor: ${problem}`)
+  ]
+  const ok = problems.length === 0
+  const transforms = transformReport(tree)
+
+  if (json) {
+    printJson({
+      command: 'check-upstream',
+      ok,
+      wrote: false,
+      upstream: upstreamReport(checkout),
+      provenance: provenanceReport(recorded, comparison),
+      transforms,
+      anchors: { missing: anchorProblems },
+      problems
+    })
+    return ok ? 0 : 1
+  }
+
+  console.log(`upstream status: ${checkout.root}`)
+  console.log(`  recorded release: ${recorded.version ?? '(not recorded)'}`)
+  console.log(`  recorded commit: ${recorded.commit ?? '(not recorded)'}`)
+  console.log(`  checkout release: ${checkout.version}`)
+  console.log(`  checkout HEAD: ${checkout.head ?? '(not a Git checkout)'}`)
+  console.log(
+    `  checkout dirty: ${checkout.dirty === null ? 'unknown' : checkout.dirty ? `yes (${checkout.dirtyFiles.length} path(s))` : 'no'}`
+  )
+  console.log(`  provenance: ${comparison.ok ? 'matches' : 'MISMATCH'}`)
+  for (const issue of comparison.issues) console.log(`    - ${issue}`)
+  for (const note of comparison.notes) console.log(`    note: ${note}`)
+  console.log(
+    `  transforms: ${transforms.total} total, ${transforms.rewritten} rewritten from upstream, ` +
+      `${transforms.adoptedUpstream} upstream had already adopted, ${transforms.satisfied} satisfied`
+  )
+  console.log(`  anchors missing: ${anchorProblems.length}`)
+  for (const problem of [...buildProblems, ...anchorProblems]) console.log(`    - ${problem}`)
+  console.log(`  status: ${ok ? 'OK' : 'PROBLEMS FOUND'}`)
+  return ok ? 0 : 1
+}
+
+// ---- sync and dry-run --------------------------------------------------------
+
+interface SyncModeOptions {
+  upstreamRoot: string
+  overridesRoot: string
+  packagePath: string
+  dest: string
+  manifestPath: string | null
+  dryRun: boolean
+  json: boolean
+  strictUpstream: boolean
+}
+
+function printSyncHumanReport(options: {
+  dest: string
+  checkout: UpstreamCheckout
+  recorded: RecordedProvenance
+  tree: GeneratedTree
+  diff: ReturnType<typeof diffSnapshots>
+  manifestPath: string | null
+  manifestUpdated: boolean
+  dryRun: boolean
+  warning: string | null
+}): void {
+  const { dest, checkout, recorded, tree, diff, manifestPath, manifestUpdated, dryRun, warning } = options
+  if (dryRun) {
+    console.log(`dry-run: ${dest} would be rebuilt from obra/superpowers ${checkout.version}`)
+    console.log(`  files added: ${diff.added.length}, changed: ${diff.changed.length}, removed: ${diff.removed.length}, unchanged: ${diff.unchanged}`)
+    for (const rel of diff.added) console.log(`    + ${rel}`)
+    for (const rel of diff.changed) console.log(`    ~ ${rel}`)
+    for (const rel of diff.removed) console.log(`    - ${rel}`)
+    console.log(`  namespace prefixes to strip: ${tree.strippedNamespaces}`)
+    console.log(`  adaptations rewritten from upstream: ${tree.transforms.rewritten.length}`)
+    console.log(`  adaptations upstream had already adopted: ${tree.transforms.adoptedUpstream.length}`)
+    console.log(`  adaptations satisfied in total: ${tree.transforms.satisfied.length} of ${tree.transforms.total}`)
+    console.log(`  manifest: ${manifestPath ?? '(not updated for --out without --manifest)'} (not written in dry-run)`)
+    return
+  }
+  console.log(`synced ${tree.files.size} files from obra/superpowers ${checkout.version} into ${dest}`)
+  console.log(`  namespace prefixes stripped: ${tree.strippedNamespaces}`)
+  console.log(`  adaptations rewritten from upstream: ${tree.transforms.rewritten.length}`)
+  console.log(`  adaptations upstream had already adopted: ${tree.transforms.adoptedUpstream.length}`)
+  for (const name of tree.transforms.adoptedUpstream) console.log(`    - ${name}`)
+  console.log(`  adaptations satisfied in total: ${tree.transforms.satisfied.length} of ${tree.transforms.total}`)
+  console.log(`  files added: ${diff.added.length}, changed: ${diff.changed.length}, removed: ${diff.removed.length}, unchanged: ${diff.unchanged}`)
+  console.log('  dsh-only overrides copied from port/overrides/')
+  console.log(`  upstream basis recorded in package.json: ${recorded.version ?? '(not recorded yet)'}`)
+  if (manifestPath !== null) console.log(`  generated manifest ${manifestUpdated ? 'updated' : 'not updated'}: ${manifestPath}`)
+  if (warning !== null) console.warn(`[warn] ${warning}`)
+}
+
+async function runSyncMode(options: SyncModeOptions): Promise<number> {
+  const { upstreamRoot, overridesRoot, packagePath, dest, manifestPath, dryRun, json, strictUpstream } = options
+  const checkout = await inspectUpstream(upstreamRoot)
+  const recorded = await readRecordedProvenance(packagePath)
+  const comparison = compareProvenance(recorded, checkout)
+
+  let tree: GeneratedTree
+  try {
+    tree = await buildGeneratedTree({ upstreamRoot, overridesRoot })
+  } catch (error) {
+    printFailure(errorText(error))
+    return 1
+  }
+  const anchorProblems = tree.transforms.anchorProblems
+  const anchorMessage =
+    `${anchorProblems.length} DSH adaptation anchor(s) no longer match:\n    - ${anchorProblems.join('\n    - ')}\n` +
+    '  Upstream changed this text. Decide the DSH wording, update TRANSFORMS, and rerun.'
+
+  if (anchorProblems.length > 0 && !dryRun) {
+    printFailure(anchorMessage)
+    return 1
+  }
+
+  const virtualCheck = collectTreeProblems({
+    files: tree.files,
+    overrides: tree.overrides,
+    upstreamSkills: UPSTREAM_SKILLS,
+    firstPartySkills: tree.firstPartySkills,
+    manifest: null
+  })
+  const problems = [
+    ...anchorProblems.map((problem) => `anchor: ${problem}`),
+    ...virtualCheck.problems
+  ]
+  if (strictUpstream && !comparison.ok) {
+    for (const issue of comparison.issues) problems.push(`provenance: ${issue}`)
+  }
+
+  let previous = new Map<string, Buffer>()
+  try {
+    previous = await readDestinationSnapshot(dest)
+  } catch (error) {
+    printFailure(errorText(error))
+    return 1
+  }
+  const diff = diffSnapshots(previous, tree.files)
+  const transforms = transformReport(tree)
+
+  const baseReport = {
+    destination: dest,
+    upstream: upstreamReport(checkout),
+    provenance: provenanceReport(recorded, comparison),
+    files: {
+      added: diff.added,
+      changed: diff.changed,
+      removed: diff.removed,
+      unchanged: diff.unchanged,
+      total: tree.files.size
+    },
+    transforms,
+    anchors: { missing: anchorProblems },
+    manifest: { path: manifestPath, updated: false }
+  }
+
+  if (dryRun) {
+    const ok = problems.length === 0
+    if (json) {
+      printJson({ command: 'dry-run', ok, wrote: false, ...baseReport, problems })
+    } else if (!ok) {
+      printFailure(
+        `${problems.length} problem(s) would block the sync:\n    - ${problems.join('\n    - ')}`
+      )
+    } else {
+      if (!comparison.ok) emitProvenanceWarnings(comparison)
+      for (const note of comparison.notes) {
+        if (comparison.ok) console.warn(`[warn] ${note}`)
+      }
+      printSyncHumanReport({
+        dest,
+        checkout,
+        recorded,
+        tree,
+        diff,
+        manifestPath,
+        manifestUpdated: false,
+        dryRun: true,
+        warning: null
+      })
+    }
+    return ok ? 0 : 1
+  }
+
+  if (problems.length > 0) {
+    printFailure(
+      `${problems.length} problem(s) in the generated tree; nothing was written:\n    - ${problems.join('\n    - ')}`
+    )
+    return 1
+  }
+
+  if (!json) emitProvenanceWarnings(comparison)
+
+  let lock: SyncLock | null = null
+  let staging: string | null = null
+  let receivedSignal: NodeJS.Signals | null = null
   const parentDir = dirname(dest)
   const parentExisted = existsSync(parentDir)
+  const onSignal = (signal: NodeJS.Signals): void => {
+    if (receivedSignal === null) receivedSignal = signal
+  }
+  process.on('SIGINT', onSignal)
+  process.on('SIGTERM', onSignal)
+  const checkAbort = (): void => {
+    if (receivedSignal !== null) throw new SyncError(`interrupted by ${receivedSignal}`)
+  }
+  try {
+    checkAbort()
+    lock = await acquireSyncLock(dest)
+    staging = await createStaging(dest)
+    await writeSnapshot(staging, tree.files)
+    checkAbort()
 
-  const abort = (message: string): never => {
-    rmSync(staging, { recursive: true, force: true })
+    const staged = await readTreeSnapshot(staging)
+    const stagedCheck = collectTreeProblems({
+      files: staged,
+      overrides: tree.overrides,
+      upstreamSkills: UPSTREAM_SKILLS,
+      firstPartySkills: tree.firstPartySkills,
+      manifest: null
+    })
+    if (stagedCheck.problems.length > 0) {
+      throw new SyncError(
+        `the staged tree violates the DSH invariants:\n    - ${stagedCheck.problems.join('\n    - ')}`
+      )
+    }
+
+    let newManifest: GeneratedManifest | null = null
+    if (manifestPath !== null) {
+      newManifest = buildGeneratedManifest({
+        upstream: { version: checkout.version, commit: checkout.head },
+        files: staged,
+        overrides: tree.overrides
+      })
+    }
+    let manifestUpdated = false
+    const swap = await swapDestination({
+      staging,
+      dest,
+      checkAbort,
+      ...(manifestPath === null || newManifest === null
+        ? {}
+        : {
+            afterInstall: async (): Promise<void> => {
+              await writeFileAtomic(manifestPath, serializeManifest(newManifest as GeneratedManifest))
+              manifestUpdated = true
+            }
+          })
+    })
+    staging = null
+    if (swap.warning !== null) console.warn(`[warn] ${swap.warning}`)
+
+    if (json) {
+      printJson({
+        command: 'sync',
+        ok: true,
+        wrote: true,
+        ...baseReport,
+        manifest: {
+          path: manifestPath,
+          updated: manifestUpdated,
+          ...(newManifest === null ? {} : { schemaVersion: newManifest.schemaVersion })
+        },
+        problems: []
+      })
+    } else {
+      printSyncHumanReport({
+        dest,
+        checkout,
+        recorded,
+        tree,
+        diff,
+        manifestPath,
+        manifestUpdated,
+        dryRun: false,
+        warning: swap.warning
+      })
+    }
+    if (receivedSignal !== null) return receivedSignal === 'SIGINT' ? 130 : 143
+    return 0
+  } catch (error) {
+    printFailure(errorText(error))
+    if (receivedSignal !== null) return receivedSignal === 'SIGINT' ? 130 : 143
+    return 1
+  } finally {
+    process.off('SIGINT', onSignal)
+    process.off('SIGTERM', onSignal)
+    if (staging !== null) await rm(staging, { recursive: true, force: true }).catch(() => {})
+    if (lock !== null) await lock.release().catch(() => {})
     if (!parentExisted) {
-      // Remove the container this run created, but never a directory that was
-      // already there or one that holds anything else.
-      try {
-        rmdirSync(parentDir)
-      } catch {
-        /* not empty, or not ours to remove */
-      }
-    }
-    console.error(`\n[FAIL] ${message}\n`)
-    process.exit(1)
-  }
-
-  const upstreamSkills = join(upstreamRoot, 'skills')
-  const upstreamStats = await stat(upstreamSkills).catch(() => null)
-  if (!upstreamStats?.isDirectory()) abort(`no skills/ directory in ${upstreamRoot}`)
-
-  // A new (or removed) upstream skill must be a deliberate decision: it changes
-  // the skill catalog, the README tables, and possibly the DSH adaptations.
-  const upstreamSkillDirs = (await readdir(upstreamSkills, { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort()
-  if (upstreamSkillDirs.join('\n') !== [...UPSTREAM_SKILLS].sort().join('\n')) {
-    const added = upstreamSkillDirs.filter((name) => !UPSTREAM_SKILLS.includes(name))
-    const removed = UPSTREAM_SKILLS.filter((name) => !upstreamSkillDirs.includes(name))
-    abort(
-      'the upstream skill set changed - decide before syncing:\n' +
-        (added.length > 0 ? `  added upstream:   ${added.join(', ')}\n` : '') +
-        (removed.length > 0 ? `  removed upstream: ${removed.join(', ')}\n` : '') +
-        '  Update UPSTREAM_SKILLS in this script and the README skill tables.'
-    )
-  }
-
-  // Report the upstream version so the package can record it.
-  let upstreamVersion = 'unknown'
-  try {
-    const manifest = JSON.parse(await readFile(join(upstreamRoot, '.claude-plugin', 'plugin.json'), 'utf8'))
-    upstreamVersion = manifest.version ?? 'unknown'
-  } catch {
-    /* the version is informational only */
-  }
-
-  const anchorProblems: string[] = []
-  /** Adaptations that fired or that upstream already satisfies. */
-  const appliedNames = new Set<string>()
-  /** Adaptations this run rewrote from upstream text. */
-  const rewritten = new Set<string>()
-  /** Adaptations whose anchor upstream adopted itself between releases. */
-  const adoptedUpstream = new Set<string>()
-  /** Adaptations whose target file this run actually visited. */
-  const visited = new Set<string>()
-
-  /** Apply every transform whose `file` matches, asserting the anchor exists. */
-  const applyTransforms = (rel: string, text: string): string => {
-    for (const transform of TRANSFORMS) {
-      if (transform.file !== rel) continue
-      if (transform.find === transform.replace) continue
-      visited.add(transform.name)
-      const count = text.split(transform.find).length - 1
-      if (count === 0) {
-        // Upstream may have adopted the adaptation itself. That is success only
-        // when the replacement is already in place; otherwise upstream reworded
-        // text this package depends on and a human must decide the DSH wording.
-        if (transform.replace.length === 0 || text.includes(transform.replace)) {
-          appliedNames.add(transform.name)
-          if (transform.replace.length > 0) adoptedUpstream.add(transform.name)
-          continue
-        }
-        anchorProblems.push(
-          `anchor missing in ${rel} for "${transform.name}"\n      find: ${JSON.stringify(transform.find.slice(0, 120))}`
-        )
-        continue
-      }
-      // `sweep` transforms rewrite every occurrence of a phrase that legitimately
-      // repeats (prompt fixtures, variant docs); the rest must match exactly once
-      // so a moved anchor is caught rather than silently half-rewritten.
-      if (count > 1 && !transform.sweep) {
-        anchorProblems.push(`anchor matched ${count} times in ${rel} for "${transform.name}"`)
-        continue
-      }
-      text = transform.sweep ? text.replaceAll(transform.find, transform.replace) : text.replace(transform.find, transform.replace)
-      appliedNames.add(transform.name)
-      rewritten.add(transform.name)
-    }
-    return text
-  }
-
-  await rm(staging, { recursive: true, force: true })
-  await mkdir(staging, { recursive: true })
-
-  const upstreamFiles = await walk(upstreamSkills)
-  let copied = 0
-  let stripped = 0
-
-  for (const rel of upstreamFiles) {
-    if (SKIPPED_UPSTREAM_FILES.includes(rel)) continue
-    const source = join(upstreamSkills, rel)
-    const target = join(staging, rel)
-    await mkdir(dirname(target), { recursive: true })
-
-    if (!isTextFile(rel)) {
-      await cp(source, target)
-      copied += 1
-      continue
-    }
-
-    let text = await readText(source)
-    text = applyTransforms(rel, text)
-
-    const namespaced = text.split('superpowers:').length - 1
-    if (namespaced > 0) {
-      text = text.replaceAll('superpowers:', '')
-      stripped += namespaced
-    }
-
-    await writeFile(target, text, 'utf8')
-    copied += 1
-  }
-
-  // DSH-only files replace upstream text wholesale.
-  for (const rel of await walk(overridesRoot)) {
-    const target = join(staging, rel)
-    await mkdir(dirname(target), { recursive: true })
-    await cp(join(overridesRoot, rel), target)
-    copied += 1
-  }
-
-  // A transform that names a file the upstream tree no longer ships has been
-  // silently dropped, which is exactly what this check exists to prevent.
-  for (const transform of TRANSFORMS) {
-    if (transform.find === transform.replace) continue
-    if (!upstreamFiles.includes(transform.file) && !SKIPPED_UPSTREAM_FILES.includes(transform.file)) {
-      anchorProblems.push(`transform target ${transform.file} is not in the upstream tree ("${transform.name}")`)
-    } else if (!visited.has(transform.name)) {
-      anchorProblems.push(`transform never ran on ${transform.file} ("${transform.name}")`)
+      // Remove only a container this run created and only while it is empty.
+      await rmdir(parentDir).catch(() => {})
     }
   }
-
-  if (anchorProblems.length > 0) {
-    abort(
-      `${anchorProblems.length} DSH adaptation anchor(s) no longer match:\n    - ${anchorProblems.join('\n    - ')}\n` +
-        '  Upstream changed this text. Decide the DSH wording, update TRANSFORMS, and rerun.'
-    )
-  }
-
-  // Everything applied: swap the staging tree in.
-  await rm(dest, { recursive: true, force: true })
-  await rename(staging, dest)
-
-  // Guard the recorded upstream version.
-  let recorded: string | undefined
-  try {
-    const pkg = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'))
-    recorded = pkg.dsh?.superpowersUpstream
-  } catch {
-    /* package.json is optional for an inspection run */
-  }
-  if (recorded !== undefined && recorded !== `v${upstreamVersion}`) {
-    console.warn(
-      `[warn] package.json records dsh.superpowersUpstream="${recorded}" but the checkout is "v${upstreamVersion}".\n` +
-        '       Update package.json and the READMEs after reviewing the diff.'
-    )
-  }
-
-  console.log(`synced ${copied} files from obra/superpowers v${upstreamVersion} into ${dest}`)
-  console.log(`  namespace prefixes stripped: ${stripped}`)
-  console.log(`  adaptations rewritten from upstream: ${rewritten.size}`)
-  console.log(`  adaptations upstream had already adopted: ${adoptedUpstream.size}`)
-  for (const name of [...adoptedUpstream].sort()) console.log(`    - ${name}`)
-  console.log(`  adaptations satisfied in total: ${appliedNames.size} of ${TRANSFORMS.length}`)
-  console.log('  dsh-only overrides copied from port/overrides/')
-  console.log(`  upstream basis recorded in package.json: ${recorded ?? '(not recorded yet)'}`)
 }
 
-if (checkOnly) {
-  await checkTree(dest)
-} else {
-  const upstreamRoot = resolve(upstreamArg ?? defaultUpstream)
+// ---- entry point -------------------------------------------------------------
+
+async function main(): Promise<number> {
+  const options = parseArgs(process.argv.slice(2))
+  const upstreamRoot = resolve(options.upstreamArg ?? defaultUpstream)
+  const dest = options.outArg === undefined ? destSkills : resolve(options.outArg)
+  const overridesRoot = options.overridesArg === undefined ? defaultOverrides : resolve(options.overridesArg)
+  const packagePath = options.packageArg === undefined ? defaultPackage : resolve(options.packageArg)
+  const explicitManifest = options.manifestArg === undefined ? null : resolve(options.manifestArg)
+
+  if (options.check) {
+    const manifestPath = explicitManifest ?? (options.outArg === undefined ? defaultManifest : null)
+    return await runCheckMode({ dest, overridesRoot, manifestPath, json: options.json })
+  }
+  if (options.checkUpstream) {
+    return await runStatusMode({ upstreamRoot, overridesRoot, packagePath, json: options.json })
+  }
 
   // A sync replaces the destination wholesale, so refuse anything that is not
   // obviously a skill tree. A missing destination is fine: it is being created.
@@ -502,5 +672,23 @@ if (checkOnly) {
     usage(`refusing to replace ${dest}: it does not look like a synced skill tree`)
   }
 
-  await syncFromUpstream(upstreamRoot)
+  const manifestPath = explicitManifest ?? (options.outArg === undefined ? defaultManifest : null)
+  return await runSyncMode({
+    upstreamRoot,
+    overridesRoot,
+    packagePath,
+    dest,
+    manifestPath,
+    dryRun: options.dryRun,
+    json: options.json,
+    strictUpstream: options.strictUpstream
+  })
 }
+
+const invokedDirectly = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+if (invokedDirectly) {
+  const code = await main()
+  process.exitCode = code
+}
+
+export { main }

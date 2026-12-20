@@ -2,11 +2,15 @@
  * SKILL.md frontmatter parsing and validation.
  *
  * The harness consumes three scalar fields (`name`, `description`,
- * `whenToUse`) plus the two invocation switches, and it ignores unknown keys
- * apart from a `metadata` object. This parser validates that surface and keeps
- * every remaining scalar verbatim as metadata, so richer frontmatter survives;
- * a full YAML engine would add a dependency for data the skill format does not
- * use.
+ * `whenToUse`) plus the two invocation switches. This parser validates that
+ * surface and keeps every remaining value as metadata, so richer frontmatter
+ * survives. It implements the YAML subset the skill format needs with no
+ * dependency: block and flow mappings, block and flow sequences, plain,
+ * single-quoted and double-quoted scalars, and literal/folded block scalars.
+ *
+ * Explicit `metadata` is merged over the unconsumed top-level values, so an
+ * explicit key wins a collision while nested metadata keeps its mapping,
+ * sequence, string, number, boolean and null types.
  *
  * @module dsh-superpowers/frontmatter
  */

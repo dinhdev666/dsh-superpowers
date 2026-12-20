@@ -39,7 +39,7 @@ export const HELPER_COMMANDS = new Set([
   'render-graphs.js'
 ])
 
-interface Transform {
+export interface Transform {
   name: string
   file: string
   find: string
@@ -368,6 +368,22 @@ export const TRANSFORMS: Transform[] = [
       '> instead of relying on `cd` or exported variables.',
       '',
       '## Overview'
+    ].join('\n')
+  },
+  {
+    name: 'using-git-worktrees: Step 1a names the DSH enter_worktree tool',
+    file: 'using-git-worktrees/SKILL.md',
+    find: 'The user has asked for an isolated workspace (Step 0 consent). Do you already have a way to create a worktree? It might be a tool with a name like `EnterWorktree` or `create_worktree`, a `/worktree` command, or a `--worktree` flag. If you do, use it (passing `<START_HEAD>` if the tool accepts a base ref or revision), then verify the base commit before Step 2.',
+    replace: [
+      'The user has asked for an isolated workspace (Step 0 consent). On DSH, check whether the profile mounts `enter_worktree`. If it does, call `enter_worktree({ name: "<branch>", from: "<START_HEAD>" })` instead of `git worktree add`. DSH creates the worktree under `.agents/worktrees/` in the source repository and moves this session\'s cwd into it, so verify the base commit before Step 2. If the profile does not mount `enter_worktree`, continue to Step 1b. Ignore worktree commands or flags from other harnesses: they do not move this DSH session.'
+    ].join('\n')
+  },
+  {
+    name: 'using-git-worktrees: new worktree guidance names DSH enter_worktree and exit_worktree',
+    file: 'using-git-worktrees/SKILL.md',
+    find: '**Work in the new worktree.** Some tools move your session into it (`EnterWorktree` does); others (`create_worktree`) leave you in your current checkout and return the new path. Run the base check below, Step 2, Step 3, and all of the work in that new worktree path, not in the checkout you started from.',
+    replace: [
+      '**Work in the new worktree.** DSH\'s `enter_worktree` moves this session\'s cwd into the new worktree; `exit_worktree()` returns to the source checkout and leaves the worktree and branch in place. Run the base check below, Step 2, Step 3, and all of the work in that new worktree path, not in the checkout you started from. Because DSH shell calls are stateless, pass `workdir` or use `git -C <path>` on later calls instead of relying on `cd`.'
     ].join('\n')
   },
   {

@@ -21,9 +21,15 @@ skills and capabilities; the shared skill text it derives from
 - **Auto-triggering.** Every top-level session starts with `using-superpowers`
   already in its system prompt; dispatched subagents deliberately start without
   it.
-- **Lazy loading.** Only frontmatter is read for the catalog, and each skill's
-  `resourceBase` points at its own directory, so its bundled scripts and
-  references resolve.
+- **Lazy loading.** Listing reads the frontmatter plus a small body probe,
+  never the whole body, and caches validated records by file identity. Loading
+  a skill reads the complete body on demand. Each skill's `resourceBase` points
+  at its resolved directory, or the containing directory for a flat file, so
+  its bundled scripts and references resolve.
+- **Filtering and live reload.** `enabledSkills` and `disabledSkills` narrow
+  the catalog per row. For a mutable custom root, `watch: true` debounces
+  filesystem changes and invalidates the catalog and bootstrap without a
+  profile restart.
 - **Zero runtime dependencies.** Node built-ins only, so a harness dependency
   change cannot break the plugin.
 
@@ -152,24 +158,66 @@ Every top-level session starts with the `using-superpowers` entry skill already
 in its system prompt, so the agent looks for an applicable skill before it acts.
 A session dispatched as a subagent deliberately receives empty text instead,
 because its parent has already authorized the design and approval cycle. The row
-option `bootstrap: false` withdraws the injection. A side conversation or rewind
-child still receives the bootstrap: DSH classifies dispatched work by
-`origin: "subagent"` (with `delegationDepth > 0` as the fallback), not by
-`parentSession` alone. [How
+option `bootstrap: false` withdraws the injection, and filtering
+`using-superpowers` out of the catalog has the same effect: no bootstrap section
+is registered. A side conversation or rewind child still receives the bootstrap:
+DSH classifies dispatched work by `origin: "subagent"` (with
+`delegationDepth > 0` as the fallback), not by `parentSession` alone. [How
 it works](#how-it-works) has the mechanism.
 
 ### Row configuration
 
-The `dsh-superpowers` row accepts two options:
+The `dsh-superpowers` row accepts five options. Unknown keys, wrong types,
+relative `skillsDir` values, and malformed skill-name arrays are rejected before
+the plugin activates:
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `skillsDir` | the packaged `skills/` | Absolute path to another skill directory; relative paths are rejected so launch cwd cannot change the catalog |
-| `bootstrap` | `true` | Boolean; `false` withdraws the session bootstrap |
+| `skillsDir` | the packaged `skills/` | Non-empty absolute path to another skill directory; relative paths are rejected so launch cwd cannot change the catalog |
+| `bootstrap` | `true` | Boolean; `false` withdraws the session bootstrap. The section is also not registered when `using-superpowers` is filtered out |
+| `watch` | `false` | Boolean; when `true`, watch the root recursively with `fs.watch`, coalesce a burst of events for 100 ms, clear the provider and bootstrap caches, and ask the registry to invalidate the catalog. Stops when the provider is disposed or its signal aborts |
+| `enabledSkills` | unset (all) | Array of unique kebab-case skill names; when present, only these names are registered |
+| `disabledSkills` | unset | Array of unique kebab-case names; applied after the allowlist, and a name on both lists is disabled |
 
-The packaged tree is static, so the plugin does not watch it. DSH caches a
-completed catalog; after adding or removing skills under a custom `skillsDir`,
-recompose/reload the bundle or restart the profile to publish the new set.
+The packaged tree is static, so leave `watch` off for it; that is the default.
+Watching is for a mutable `skillsDir`: one debounced invalidation exposes new
+or edited skills without a profile restart. If the platform cannot watch the
+root, or the watcher fails, the plugin warns and keeps serving the last catalog.
+Without `watch`, DSH caches a completed catalog; after changing a custom root,
+recompose or reload the bundle, or restart the profile. Filtering happens before
+registration: unknown filter names warn, and a filtered-out skill is neither
+listed nor loadable through `get()`.
+
+### Catalog doctor
+
+`pnpm run validate-skills <dir> [--json]` (or
+`node scripts/validate-skills.ts <dir> [--json]`) checks a custom root without
+starting DSH. It accepts the runtime's entry forms: directory skills
+(`<name>/SKILL.md`), flat `*.md` files with case-insensitive extensions, and
+symbolic links to either a skill directory or a Markdown file. Broken or
+looping symbolic links and special files are reported (`broken-symlink`,
+`special-entry`) rather than followed. The doctor checks readable valid
+frontmatter, unique skill names, agreement between the entry name and the
+frontmatter name, the 20,000-byte `SKILL.md` ceiling, and a valid
+`using-superpowers` bootstrap skill. Exit status is 0 for a clean root, 1 for
+skill problems, and 2 for a usage error; `--json` prints a deterministic report
+with problem codes, files, and line numbers.
+
+It uses the shared Markdown scanner, so links inside nested code fences are
+ignored and angle-bracket or titled inline links are parsed. Links are checked
+in `SKILL.md` and in the other Markdown files under each skill directory,
+resolved relative to the containing file or the skill directory. A
+root-absolute target is `invalid-link`, a target escaping the real skill root
+is `outside-link`, and a missing target is `missing-link`; a malformed
+percent-escape is also `invalid-link`.
+
+The runtime is deliberately more permissive than the doctor about names:
+frontmatter `name` is authoritative, so a skill still loads when its directory
+or file name differs, and duplicate names resolve to the first sorted entry
+with a warning. The doctor reports both conditions as issues (`name-mismatch`
+and `duplicate-name`) because aligned names and unique skills are what portable
+custom roots should ship. Treat the doctor as a pre-flight check for a root you
+author, not as a description of what the runtime refuses to load.
 
 ### Display metadata
 
@@ -198,7 +246,9 @@ implementation plans. The `files` negation in `package.json` keeps that
 directory out of the package, so the locale files, the detail documents, and the
 icon are the display assets that ship.
 
-`pnpm run compat` reads every locale back through the installed harness's own
+`pnpm run compat` derives its display-language matrix from every
+`locale/*.json` and its `meta.detail`, adds explicit region probes for `zh-CN`
+and `pt-BR`, and reads each entry back through the installed harness's own
 detail reader, so a locale that resolves to the wrong document fails the check.
 
 ## How it works
@@ -210,27 +260,50 @@ detail reader, so a locale that resolves to the wrong document fails the check.
 - **Host plugin.** The row's plugin (`lib/index.js`, compiled from `src/`) calls
   `ctx.skills.registerProvider()` in `apply()`. Because the bundle row mounts at
   the profile level, the provider registers into the host (global) layer of the
-  skill registry, so every agent preset's scope chain merges these skills.
+  skill registry, so every agent preset's scope chain merges these skills. The
+  exported `Config` Standard Schema validates the row options before activation,
+  and `apply()` rejects unknown keys and invalid values.
 - **Session bootstrap.** This bundle does not rely on a shell hook, so upstream's
   `SessionStart` hook becomes a system-prompt section named
-  `superpowers:bootstrap` at order 100: the plugin reads
-  `skills/using-superpowers/SKILL.md` once and hands the prompt registry a
-  provider that returns its body wrapped the way upstream wraps it, plus a
-  compact DSH tool mapping. The section is admitted into the session log as a
-  system message, so it survives resume and compaction like any other prompt
-  input. A dispatched subagent session receives empty text, which withdraws the
-  section, so a worker does not restart the design or approval cycle its parent
-  already authorized. Side conversations and rewind children remain top-level
-  because the check uses `origin` / `delegationDepth`, never `parentSession`
-  alone. `Config.bootstrap: false` on the row disables the injection.
-- **Lazy loading.** `list()` scans the package's own `skills/<name>/SKILL.md`
-  files - located from `import.meta.url`, an assembly fact of the package rather
-  than user configuration - and returns candidates parsed from the YAML
-  frontmatter (`name`, `description`, and `whenToUse` when the skill states one).
-  Listing parses only the frontmatter, so the catalog stays cheap; loading a
-  skill reads its file again and returns the body. Every candidate and loaded
-  definition points `resourceBase` at the skill's own directory, so relative
-  references to bundled scripts and reference files resolve.
+  `superpowers:bootstrap` at order 100. Its provider tries
+  `using-superpowers/SKILL.md` first and falls back to a flat
+  `using-superpowers.md` when the directory entry is missing, unreadable, or
+  invalid; a valid directory entry wins. It hands the prompt registry the body
+  wrapped the way upstream wraps it, plus a compact DSH tool mapping. Only a
+  successful load is cached. A missing, unreadable, or invalid skill is retried
+  on a later assembly and withdraws the registered section with a warning that
+  carries the OS error code and message when there is one, so repairing the
+  file recovers without a reload; `watch: true` clears a cached success on
+  edits. The section is admitted into the session log as a system message, so
+  it survives resume and compaction like any other prompt input. A dispatched
+  subagent session receives empty text, which withdraws the section, so a
+  worker does not restart the design or approval cycle its parent already
+  authorized. Side conversations and rewind children remain top-level because
+  the check uses `origin` / `delegationDepth`, never `parentSession` alone.
+  `Config.bootstrap: false` disables the injection, and filtering out
+  `using-superpowers` prevents the section from being registered at all.
+- **Discovery and lazy loading.** A skill entry under the root may be a
+  directory holding `SKILL.md`, a flat `*.md` file, or a symlink to either form;
+  custom roots may use all three, while the packaged tree is directories. The
+  root defaults to the package's own `skills/`, located from `import.meta.url`,
+  an assembly fact of the package rather than user configuration. Frontmatter
+  `name` is authoritative, so an entry name need not match it; a duplicate name
+  resolves to the first entry in sorted entry-name order with a warning, and
+  broken or looping symlinks are skipped with a warning. `list()` reads only
+  through the closing frontmatter delimiter plus enough of the body to prove it
+  is non-empty - never the whole body - and returns candidates parsed from the
+  YAML frontmatter (`name`, `description`, and `whenToUse` when the skill states
+  one). Validated records are cached by stat identity (device, inode, size, and
+  nanosecond timestamps), so a same-size rewrite invalidates the entry, and up
+  to eight documents are read at once. `get()` reads the complete body on
+  demand under the lookup's abort signal. Invalid, missing, and unreadable
+  files are never cached; an unreadable root or skill file marks the
+  observation incomplete rather than confirming an empty catalog, so the
+  harness retries. Every candidate and loaded definition points `resourceBase`
+  at the resolved skill directory, or at the containing directory for a flat
+  file, so relative references to bundled scripts and reference files resolve.
+  Diagnostics include the OS error code and message, and repeated warnings for
+  the same path and reason are suppressed for 60 seconds.
 - **Rank.** The provider registers at rank 550, between the skill roots of your
   own (100-500) and DSH's bundled roots (600). See
   [Rank precedence](#rank-precedence).
@@ -283,8 +356,10 @@ outright regardless of rank.
   and exits 0; pass an explicit directory or `--require` to make a missing SDK
   an error instead. Besides the skill-provider contract, the check mounts the
   plugin, reads the packaged skills back through the real `SkillRegistry`, and
-  asserts that `ctx.systemPrompt.section()` registers the `superpowers:bootstrap`
-  section and withdraws it for a dispatched subagent session.
+  asserts that the exported `Config` is a version-1 Standard Schema,
+  `ctx.systemPrompt.section()` registers the `superpowers:bootstrap` section
+  with the prompt contract intact, and the bootstrap is withdrawn for a
+  dispatched subagent session.
 
 ## First-party work
 
@@ -295,14 +370,17 @@ belongs, and `pnpm run check` covers it:
 - **A skill of this package** - `port/overrides/<kebab-name>/` with a `SKILL.md`
   whose frontmatter carries `name` and `description`, under a name upstream does
   not ship. The sync replays that directory into `skills/`, and `--check` accepts
-  it as a first-party skill directory. Do not add it to `skills/` itself: that
-  tree is regenerated and the file would be lost.
+  it as a first-party skill directory. It must contain regular files only, and a
+  sync on the default tree rewrites the generated manifest to include its
+  hashes. Do not add it to `skills/` itself: that tree is regenerated and the
+  file would be lost.
 - **A DSH rewrite of an upstream skill** - the `TRANSFORMS` list in
   `scripts/lib/upstream-transforms.ts`, so the rewrite stays asserted against
   the upstream text by `scripts/sync-from-upstream.ts`.
 - **Provider or prompt behaviour, row config, tooling** - `src/` (then
   `pnpm run build`, which updates the committed `lib/`), `scripts/`, and their
-  tests in `test/`.
+  tests in `test/`. `pnpm run lib:freshness` fails when the committed `lib/` is
+  not a byte-for-byte match for a fresh build of `src/`.
 - **User-facing copy** - `locale/`, `docs/`, `README.md`, and `CONTRIBUTING.md`.
 
 A sync replaces the upstream-derived part of the tree only, so a first-party
@@ -321,44 +399,80 @@ install time or at runtime. The generated tree holds the upstream skill set -
 15 skills in 75 files today - plus any first-party skill the override layer
 adds.
 
+`scripts/generated-skills.manifest.json` pins the generated result: schema
+version 1, the recorded upstream release and commit, and a lower-case SHA-256
+digest for every generated file plus the override copies. A default sync
+rewrites the manifest after swapping the tree into place; a sync with `--out`
+and no explicit `--manifest` leaves the committed manifest untouched.
+`pnpm run verify` and `pnpm run invariants` both fail on manifest drift, and the
+sync, verify, and invariants checks reject symbolic links and special files
+rather than following or copying them.
+
 `skills/` is **generated output**; do not hand-edit it. The sync script
 `scripts/sync-from-upstream.ts` rebuilds the tree from an upstream checkout and
 replays this package's DSH layer:
 
 ```sh
-node scripts/sync-from-upstream.ts [upstream-dir] [--out <dir>]
-node scripts/sync-from-upstream.ts --check [--out <dir>]
+node scripts/sync-from-upstream.ts [upstream-dir] [options]
+node scripts/sync-from-upstream.ts --dry-run [--json] [--out <dir>]
+node scripts/sync-from-upstream.ts --check [--out <dir>] [--manifest <file>]
+node scripts/sync-from-upstream.ts --check-upstream [--json]
+pnpm run upstream:status
 ```
 
 - `upstream-dir` defaults to `refers/superpowers`, so a bare `pnpm run sync`
-  rebuilds `skills/` from that checkout.
-- `--out <dir>` reads or writes a different skill tree instead of `skills/`,
-  which is how a sync is inspected without touching the shipped tree.
+  rebuilds `skills/` and the generated manifest from that checkout.
+- `--out <dir>` reads or writes a different skill tree instead of `skills/`.
+  Without an explicit `--manifest`, a sync to `--out` does not update the
+  committed manifest; `--check --out` likewise compares no manifest unless one
+  is named.
+- `--dry-run` builds the generated tree in memory and reports added, changed,
+  and removed files plus the transform summary without writing the tree or the
+  manifest. `--json` (also spelled `--report json`) prints one machine-readable
+  report object for sync, dry-run, check, and status runs.
+- `--overrides <dir>`, `--package <file>`, and `--manifest <file>` point the
+  tool at fixture overrides, another package manifest, or another generated
+  manifest. `--strict-upstream` turns a provenance mismatch into a sync or
+  dry-run failure instead of a warning.
+- `--check-upstream`, also available as `pnpm run upstream:status`, compares the
+  recorded release and commit with the upstream checkout's release, Git `HEAD`,
+  and dirty state. It reports missing anchors and the transform summary, writes
+  nothing, and exits non-zero on a mismatch or a missing anchor.
 - `--check` validates a tree in place and writes nothing: the expected skill
   directories (the upstream set plus the first-party ones the override layer
   adds), a `SKILL.md` in each, none of the per-harness reference files that
   `dsh-tools.md` replaces, every `port/overrides/**` file present and
   byte-identical, no surviving `superpowers:` namespace prefix or another
   harness's home path, every helper invocation naming its interpreter, and every
-  DSH adaptation still visible.
+  DSH adaptation still visible. It also checks manifest drift for the packaged
+  tree or an explicit `--manifest`, and rejects symbolic links and special
+  files.
+- A real sync builds in memory, acquires a run lock, stages the tree, validates
+  the staged result, and swaps it into place atomically, restoring the previous
+  tree if interrupted. It updates the manifest after a successful swap.
 
 `port/overrides/**` is the DSH-only layer copied over the synced tree on every
 run. It holds `using-superpowers/references/dsh-tools.md`, which replaces the
 per-harness reference files upstream ships for Claude Code, Codex, Gemini, Pi,
 Antigravity, Hermes, and Muse, and it is also where a first-party skill lives.
-The run is asserted, not best-effort: an upstream anchor that no longer matches
-aborts the sync instead of dropping the rewrite.
+Overrides must be regular files, are copied byte for byte, and are pinned by
+the manifest. The run is asserted, not best-effort: an upstream anchor that no
+longer matches aborts the sync instead of dropping the rewrite, and an override
+that erases a required adaptation is rejected.
 
 To take a newer upstream release:
 
 1. Fetch the release you want from
    `https://github.com/obra/superpowers` into a directory.
 2. Sync it: `node scripts/sync-from-upstream.ts <directory>`, or `pnpm run sync`
-   to use the default `refers/superpowers` checkout. This rewrites `skills/`.
-3. Run `pnpm run verify`, then `pnpm run test`.
-4. Update `dsh.superpowersUpstream` and `dsh.superpowersUpstreamCommit` in
-   `package.json` to the release and snapshot you synced. The sync warns when
-   the recorded version and the checkout disagree.
+   to use the default `refers/superpowers` checkout. This rewrites `skills/`
+   and, for the default tree, the generated manifest.
+3. Update `dsh.superpowersUpstream` and `dsh.superpowersUpstreamCommit` in
+   `package.json` to the release and snapshot you synced, then update the
+   release mentions and snapshot metrics in the READMEs, `AGENTS.md`, and the
+   locale descriptions. The sync warns when the recorded version and the
+   checkout disagree; `--strict-upstream` makes that mismatch fatal.
+4. Run `pnpm run upstream:status`, then `pnpm run check`.
 
 ## Development
 
@@ -366,16 +480,22 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, commit message, and branch
 conventions, and for how a change reaches `main`.
 
 ```sh
-pnpm install         # devDependencies: TypeScript and Node types
-pnpm run build       # tsc -p tsconfig.json -> lib/
-pnpm run typecheck   # tsc -p tsconfig.check.json: src, scripts, and test, no emit
-pnpm run test        # node --test "test/**/*.test.ts"
-pnpm run verify      # skill tree: frontmatter, references, names,
-                     # the 20,000-byte SKILL.md ceiling, and shipped dev files
-pnpm run invariants  # validate the generated skills/ tree against the DSH rules
-pnpm run compat      # check the plugin against the installed DSH SDK
-pnpm run sync        # rebuild skills/ from the upstream checkout
-pnpm run check       # typecheck + build + test + verify + invariants + compat
+pnpm install           # devDependencies: TypeScript and Node types
+pnpm run build         # tsc -p tsconfig.json -> lib/
+pnpm run typecheck     # tsc -p tsconfig.check.json: src, scripts, test, no emit
+pnpm run lib:freshness # compile src/ to a temp dir; compare byte-for-byte with lib/
+pnpm run test          # node --test "test/**/*.test.ts"
+pnpm run verify        # skill tree: frontmatter, references, names,
+                       # the 20,000-byte SKILL.md ceiling, provider paths on
+                       # disk, manifest drift
+pnpm run validate-skills <dir> [--json]  # check a custom skill root
+pnpm run invariants    # generated tree: overrides, adaptations, manifest drift,
+                       # no symlinks or special files
+pnpm run upstream:status # compare recorded provenance with the upstream checkout
+pnpm run compat        # check the plugin against the installed DSH SDK
+pnpm run sync          # rebuild skills/ and the generated manifest from upstream
+pnpm run check         # typecheck + lib:freshness + build + test + verify +
+                       # invariants + compat
 ```
 
 `pnpm-lock.yaml` is the lockfile; commit it with any dependency change. The
@@ -384,12 +504,22 @@ name that is not a pnpm built-in.
 
 `lib/` is compiled output, but it is committed and shipped: it is the entry
 point a profile loads. Edit `src/*.ts`, run `pnpm run build`, and commit both.
+`pnpm run lib:freshness` compiles `src/` into a temporary directory and compares
+the result byte for byte with the committed `lib/`, so a source-only change
+fails even before `build` rewrites the working copy.
 `scripts/` holds the sync, verification, and compatibility tools, and
 `scripts/lib/` the side-effect-free helpers they share plus the upstream
-adaptation catalogue. They are TypeScript run directly by Node, so they must
-use erasable syntax only - as `tsconfig.json` requires of `src/` as well. Node
-24 or newer is required to run them, because type stripping is what makes them
-executable without a build step; the shipped `lib/` output runs on older Node.
+adaptation catalogue. That includes the catalog doctor
+(`scripts/validate-skills.ts`), the lib freshness gate
+(`scripts/check-lib-freshness.ts`), and the generated manifest. They are
+TypeScript run directly by Node, so they must use erasable syntax only - as
+`tsconfig.json` requires of `src/` as well. Node 24 or newer is required to run
+them, because type stripping is what makes them executable without a build
+step; the shipped `lib/` output runs on older Node.
+
+`package.json` carries the repository, homepage, and bugs metadata for the
+GitHub remote. [CONTRIBUTING.md](CONTRIBUTING.md) covers updating the GitHub
+description and topics when the manifest description or keywords change.
 
 Design notes and implementation plans live under `docs/superpowers/`, which the
 `files` negation keeps out of the package.
@@ -399,10 +529,14 @@ Design notes and implementation plans live under `docs/superpowers/`, which the
 This section is about *your* skills, in your own profile. To ship a skill *with*
 this bundle, see [First-party work](#first-party-work).
 
-The provider discovers any `skills/<kebab-name>/SKILL.md` in the package whose
-frontmatter carries `name` and `description`. Adding a file there is not durable,
-though: `skills/` is regenerated by the sync, so a skill dropped into it is
-deleted on the next run. Put your own skills in one of these places instead:
+The provider discovers directory skills (`<name>/SKILL.md`), flat `*.md` files,
+and symlinked directories or files when you point `skillsDir` at a root you
+control. Frontmatter `name` is authoritative, though the catalog doctor expects
+the entry name to agree with it and uses the entry name to order duplicates. Run
+`pnpm run validate-skills <dir>` before loading a custom root. Adding a file
+to the packaged `skills/` is not durable: that tree is regenerated by the sync,
+so a skill dropped into it is deleted on the next run. Put your own skills in
+one of these places instead:
 
 - `$DSH_HOME/skills/` (user level) or your project's `.dsh/skills/` /
   `.agents/skills/` - the harness discovers them itself, and they outrank this

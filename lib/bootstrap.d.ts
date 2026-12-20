@@ -50,15 +50,24 @@ export interface BootstrapOptions {
     /** Optional sink for the read failure diagnostic. */
     readonly logger?: HostLogger | undefined;
 }
+/** The bootstrap text provider plus a cache invalidation hook for live roots. */
+export interface BootstrapTextProvider {
+    /** Return the bootstrap for top-level sessions and empty text for subagents. */
+    (context: AssembleContext): string;
+    /** Drop a cached successful load so the next assembly re-reads the file. */
+    invalidate(): void;
+}
 /**
  * Build the section's text provider.
  *
- * The body is read once per registration and cached, because the provider runs
- * for every assembly. A missing or invalid skill file withdraws the section
- * (empty text) and is reported once through the logger instead of failing the
- * plugin, so a packaging mistake cannot stop a profile from loading.
+ * A successful body is cached because the provider runs for every assembly.
+ * Failures are never cached: a missing, unreadable, or invalid skill file
+ * withdraws the registered section (empty text) and is reported once per
+ * distinct failure instead of failing the plugin, so repairing the file
+ * recovers without a reload. A watcher can call {@link BootstrapTextProvider.invalidate}
+ * to drop a successful cache after the skill is edited.
  *
  * @param options - skill root and optional logger.
  * @returns a provider that yields the bootstrap for top-level sessions only.
  */
-export declare function createBootstrapText(options: BootstrapOptions): (context: AssembleContext) => string;
+export declare function createBootstrapText(options: BootstrapOptions): BootstrapTextProvider;

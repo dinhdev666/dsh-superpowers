@@ -35,7 +35,8 @@ committed artifact stays in English.
 |-- skills/           # GENERATED skill tree; do not hand-edit
 |-- port/             # the DSH layer the sync script replays over that tree
 |   `-- overrides/    # files copied over it (dsh-tools.md, first-party skills)
-|-- scripts/          # sync, verification, and compatibility tooling
+|-- scripts/          # sync, validation, freshness, and compatibility tooling
+|   |-- generated-skills.manifest.json  # SHA-256 pins for the generated tree
 |   `-- lib/          # side-effect-free helpers and shared rewrite data
 |-- test/             # test suite (node --test "test/**/*.test.ts")
 |-- docs/             # localized detail documents (one feature image each) + preview.svg
@@ -43,7 +44,7 @@ committed artifact stays in English.
 |-- locale/           # one file per display language; meta.title, meta.description, meta.detail
 |-- icon.svg          # plugin icon exported as ./icon
 |-- cordis.patch.yml  # bundle patch: inserts the dsh-superpowers row
-|-- package.json      # manifest, scripts, dsh.bundle.patch, engines.dsh
+|-- package.json      # manifest, scripts, metadata, dsh.bundle.patch, engines.dsh
 |-- pnpm-lock.yaml    # pnpm lockfile; commit dependency changes with it
 |-- CONTRIBUTING.md   # setup, commit message, and branch conventions
 `-- refers/           # reference projects - never committed
@@ -66,12 +67,15 @@ committed artifact stays in English.
 | `pnpm install` | install devDependencies (TypeScript and Node types) |
 | `pnpm run build` | `tsc -p tsconfig.json` -> `lib/` |
 | `pnpm run typecheck` | `tsc -p tsconfig.check.json`: `src`, `scripts`, and `test`, no emit |
+| `pnpm run lib:freshness` | compile `src/` to a temporary directory and compare it byte-for-byte with committed `lib/` |
 | `pnpm run test` | `node --test "test/**/*.test.ts"` |
-| `pnpm run verify` | skill tree: frontmatter, references, names, size ceiling |
-| `pnpm run invariants` | validate the generated `skills/` tree against the DSH rules |
+| `pnpm run verify` | skill tree: frontmatter, references, names, provider paths, size ceiling, manifest drift |
+| `pnpm run validate-skills <dir> [--json]` | catalog doctor for a custom skill root |
+| `pnpm run invariants` | validate `skills/`: overrides, adaptations, manifest drift, no symlinks |
+| `pnpm run upstream:status` | compare recorded provenance with the upstream checkout |
 | `pnpm run compat` | check the plugin against the installed DSH SDK |
-| `pnpm run sync` | replay the upstream sync (rewrites `skills/`) |
-| `pnpm run check` | typecheck + build + test + verify + invariants + compat |
+| `pnpm run sync` | replay the upstream sync (rewrites `skills/` and the generated manifest) |
+| `pnpm run check` | typecheck + lib freshness + build + test + verify + invariants + compat |
 
 Run `pnpm run check` before proposing a change. Nothing here needs a network
 connection at runtime, and the plugin has no runtime dependencies.
@@ -81,6 +85,9 @@ connection at runtime, and the plugin has no runtime dependencies.
 - **Edit `src/*.ts`, never `lib/*.js`.** `lib/` is compiled output, but it is
   committed and shipped, because `lib/` is the package entry point a profile
   loads. Rebuild with `pnpm run build` whenever `src/` changes, and commit both.
+  `pnpm run lib:freshness` compiles `src/` into a temporary directory and
+  compares it byte-for-byte with committed `lib/`, so a source-only commit
+  fails before `build` can rewrite the working copy.
 - `tsconfig.json` enables `erasableSyntaxOnly`, so the source must stay valid
   JavaScript once type annotations are stripped. Do not introduce enums,
   namespaces, parameter properties, or any syntax that emits code. It also
@@ -101,10 +108,16 @@ text as one input.
   tree from an upstream release, so a file added there directly is deleted on
   the next sync. Durable changes go in the sync command or its rewrite
   catalogue in `scripts/lib/upstream-transforms.ts`, or in `port/overrides/`.
+  `scripts/generated-skills.manifest.json` is generated too: a default sync
+  writes it with a SHA-256 pin for every generated file and override. Do not
+  hand-edit the tree or the manifest; `--out` without an explicit `--manifest`
+  leaves the committed manifest untouched.
 - A skill of this package lives in
   `port/overrides/<kebab-name>/` under a name upstream does not ship (the sync
-  replays it into `skills/`, and `--check` accepts it). A DSH rewrite of
-  upstream text is a `TRANSFORMS` entry in
+  replays it into `skills/`, and `--check` accepts it). Overrides and generated
+  tree files must be regular files: the sync, verifier, and invariants reject
+  symbolic links and special files. A DSH rewrite of upstream text is a
+  `TRANSFORMS` entry in
   `scripts/lib/upstream-transforms.ts`. Provider, config, tooling, locale, and
   documentation changes are added where they belong. Only the upstream-derived
   part of the tree is overwritten by a sync.
@@ -113,7 +126,14 @@ text as one input.
   `dsh.superpowersUpstreamCommit`. They are currently `v7.1.0` and
   `2c6a1a3fc30fcd459eb1f860a579b0fce46f2889` (`origin/dev`). Updating either is
   a deliberate act: fetch that upstream revision, re-run the sync, then run
-  `pnpm run verify`.
+  `pnpm run upstream:status` and `pnpm run check`. The manifest records the
+  release and commit of the checkout it was synced from; update the recorded
+  provenance, docs, and re-measured snapshot metrics together. `--strict-upstream`
+  makes a provenance mismatch fail a sync or dry-run instead of warning.
+- `node scripts/sync-from-upstream.ts --dry-run --json` reports projected
+  changes without writing; `--check` validates the tree and manifest drift;
+  `--check-upstream` (also `pnpm run upstream:status`) reports provenance,
+  missing anchors, and the transform summary.
 - `refers/` is reference material and is never committed.
 
 ## Git conventions
@@ -128,6 +148,15 @@ text as one input.
   change lands through a pull request whose two required checks are green:
   "Commit messages" and "Project check". Both are described in
   [CONTRIBUTING.md](CONTRIBUTING.md).
+- CI actions are pinned to reviewed full commit SHAs, and checkouts do not
+  persist credentials. The commit-message check covers the commits a pull
+  request or push adds; a push that starts a new branch checks every commit not
+  on the default branch, not only the tip. An idle new branch with zero added
+  commits passes with zero commits checked; a first push of the default branch
+  itself audits every commit reachable from the pushed tip.
+- `.github/dependabot.yml` provides controlled weekly update pull requests for
+  GitHub Actions and npm/pnpm dependencies, including the pinned action SHA and
+  its version comment.
 - When `package.json` `description` or `keywords` changes, update the GitHub
   repository description and topics from them in the same change;
   [CONTRIBUTING.md](CONTRIBUTING.md) has the commands.
@@ -143,18 +172,26 @@ text as one input.
   `scripts/lib/upstream-transforms.ts` (applied by the sync script), and a
   first-party skill in `port/overrides/<kebab-name>/` - never in a hand-edited
   `skills/` file, which the next sync deletes.
+- Check a custom skill root with `pnpm run validate-skills <dir>`. Runtime
+  discovery treats frontmatter `name` as authoritative, so an entry name may
+  differ and duplicate names resolve to the first sorted entry with a warning;
+  the doctor deliberately reports `name-mismatch` and `duplicate-name` so
+  portable roots keep entry names aligned and skill names unique.
 
 ## Before committing
 
 1. Confirm every changed file is in English.
 2. Confirm `refers/` and other ignored paths are not staged.
 3. Confirm no secrets or local environment files are included.
-4. Confirm `lib/` matches `src/` (`pnpm run build`, then re-check the diff).
-5. Confirm `skills/` was produced by the sync script and not hand-edited.
+4. Confirm `lib/` matches `src/` (`pnpm run lib:freshness` passes after
+   `pnpm run build`, and both are committed).
+5. Confirm `skills/` and `scripts/generated-skills.manifest.json` were produced
+   by the sync script and not hand-edited; `pnpm run invariants` catches
+   manifest drift and symlinks.
 6. Confirm every `docs/DETAIL*.md` is still a single feature-image line and each
    locale's `meta.detail` names its own document; `pnpm run test` checks both,
    and `pnpm run compat` resolves each locale through the installed harness
    reader. Read each `meta.description` separately and confirm it still carries
    the capability, the entry point, and the limitations: the test fixes the
-   title, the description length, the entry point, and the file's language, not
-   the wording.
+   title, the description length, the entry point, and native-language markers,
+   not the wording.
