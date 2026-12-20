@@ -101,8 +101,9 @@ subagent (DSH: no agent type; give description and prompt):
 ```
 
 **Placeholders:**
-- `[MODEL]` — REQUIRED: reviewer model per SKILL.md Model Selection; scoped
-  re-reviews of small fix diffs take a cheap-to-mid tier
+
+- Optional route: choose `provider` + `model` from `list_subagent_models`
+  per SKILL.md Model Selection; omit both to inherit the default
 - `[BRIEF_FILE]` — the task brief file (same file the implementer worked from)
 - `[FINDINGS]` — the Critical/Important findings and spec gaps from the
   previous review, copied verbatim, one per bullet

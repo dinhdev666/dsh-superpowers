@@ -44,17 +44,21 @@ Verified in this environment; confirm it against the records you actually read.
   **every** child directory and classify by the first record, never by the
   `session-` prefix.
 - The first record is `type: "session"`. Unlike later records, its fields are
-  at top level: `version`, `id`, `cwd`, `isSeeded`, `delegationDepth`, and
-  optional `origin` / `parentSession`. A dispatched child has
+  at top level. Required fields include `version`, `id`, `createdAt`,
+  `isSeeded`, and `delegationDepth`; optional fields are `cwd`,
+  `parentSession`, `origin`, and `agentPreset`. A dispatched child has
   `origin: "subagent"` and `delegationDepth: 1`; `parentSession` alone does
   not identify dispatched work because side conversations and rewind
   children also carry it.
 - The schema version is in the filename (`session.v4.jsonl.zstd`; older files
   are `session.v3.jsonl.zstd` or `session.jsonl.zstd`). Read the header
   record's `version` instead of guessing from the name.
-- Each file is a concatenation of independent zstd frames, and the `zstd` CLI
-  is usually absent. See `../../using-superpowers/references/dsh-tools.md` for the
-  frame-by-frame Node decompression command.
-- Records are JSON lines carrying `type`, `seq`, `time`, and `data`. Establish
-  what each type means from the records themselves — never import a meaning
-  from another harness.
+- Each file is a concatenation of independent zstd frames, one per header or
+  durable event batch (not one per record), and the `zstd` CLI is usually
+  absent. DSH's Node 24+ runtime decodes the whole file with
+  `zlib.zstdDecompressSync`; see `../../using-superpowers/references/dsh-tools.md`
+  for the command and the per-frame fallback.
+- Records are JSON lines carrying `type`, `seq`, `time`, and `data`, and may
+  also carry fields such as `surfaceOp` or `sourceEventSeqs`. Establish what
+  each type means from the records themselves — never import a meaning from
+  another harness.

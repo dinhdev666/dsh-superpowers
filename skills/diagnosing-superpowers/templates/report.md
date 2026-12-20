@@ -1,6 +1,7 @@
 # Session diagnosis: <session-id>
 
 Report path: $DSH_HOME/diagnosing-superpowers/<session-id>/report.md
+
 Written: <ISO timestamp>
 
 ## 1. Problem statement (REQUIRED)

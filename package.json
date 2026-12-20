@@ -69,6 +69,7 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
-    "superpowersUpstream": "v7.1.0"
+    "superpowersUpstream": "v7.1.0",
+    "superpowersUpstreamCommit": "2c6a1a3fc30fcd459eb1f860a579b0fce46f2889"
   }
 }

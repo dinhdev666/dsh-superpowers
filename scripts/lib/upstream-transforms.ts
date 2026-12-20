@@ -33,6 +33,9 @@ export const HELPER_COMMANDS = new Set([
   'review-package',
   'task-start',
   'task-done',
+  'start-server.sh',
+  'stop-server.sh',
+  'find-polluter.sh',
   'render-graphs.js'
 ])
 
@@ -79,7 +82,11 @@ export const TRANSFORMS: Transform[] = [
       '- Skills are addressable by bare name: `brainstorming`, `writing-plans`,',
       '  `systematic-debugging`, `test-driven-development`, `using-git-worktrees`,',
       '  `subagent-driven-development`, `dispatching-parallel-agents`, and the rest.',
-      '- `using-superpowers` itself is discoverable the same way.'
+      '- `using-superpowers` itself is already loaded in a top-level session',
+      '  through the session bootstrap system-prompt section; do not call',
+      '  `skill` for it again. A dispatched subagent does not receive the',
+      '  bootstrap and follows the `<SUBAGENT-STOP>` block when it loads the skill',
+      '  explicitly.'
     ].join('\n')
   },
   // NOTE: upstream rewrote brainstorming and now names its companion as a bare
@@ -98,7 +105,8 @@ export const TRANSFORMS: Transform[] = [
       'Resolve helper paths from the `brainstorming` skill\'s base directory',
       '(the `skill` tool reports it as "Base directory for this skill"). The',
       'flags `--project-dir`, `--open`, and `--foreground` belong to the',
-      '`scripts/start-server.sh` launcher; `scripts/server.cjs` reads',
+      '`<brainstorming-skill-dir>/scripts/start-server.sh` launcher;',
+      '`scripts/server.cjs` reads',
       '`BRAINSTORM_*` environment variables and does not parse command-line flags.',
       '',
       '- Start it as a DSH background job (`run_in_background: true`), so it',
@@ -118,10 +126,17 @@ export const TRANSFORMS: Transform[] = [
       '- The launcher prints startup JSON with `url`, `screen_dir`, and `state_dir`.',
       '  Save those values in the conversation or plan ledger. `$STATE_DIR` is not',
       '  exported into later DSH shell calls.',
+      '- Every later step that writes `$STATE_DIR`, `$SCREEN_DIR`, or `state_dir`',
+      '  means the literal absolute `<state_dir>` or `<screen_dir>` path from that',
+      '  JSON (or `server-info`). Substitute the saved path; these are not shell',
+      '  environment variables on DSH.',
       '- If you did not capture stdout, read',
       '  `<project>/.superpowers/brainstorm/<session>/state/server-info`.',
-      '- Stop it with `job_kill` on the background job, or with the',
-      '  `scripts/stop-server.sh` helper.',
+      '- Prefer `bash <brainstorming-skill-dir>/scripts/stop-server.sh <session-dir>`',
+      '  (the session directory is the parent of `state_dir`) so it clears',
+      '  `server-info` and writes `server-stopped`. If you use `job_kill` on the',
+      '  background job instead, run that helper afterward: an abrupt kill alone',
+      '  leaves the state files claiming the server is alive.',
       '- Restart it with the same `--project-dir`: it reuses the port, so an open',
       '  tab reconnects on its own.',
       '',
@@ -292,20 +307,24 @@ export const TRANSFORMS: Transform[] = [
       '  **every** child directory and classify by the first record, never by the',
       '  `session-` prefix.',
       '- The first record is `type: "session"`. Unlike later records, its fields are',
-      '  at top level: `version`, `id`, `cwd`, `isSeeded`, `delegationDepth`, and',
-      '  optional `origin` / `parentSession`. A dispatched child has',
+      '  at top level. Required fields include `version`, `id`, `createdAt`,',
+      '  `isSeeded`, and `delegationDepth`; optional fields are `cwd`,',
+      '  `parentSession`, `origin`, and `agentPreset`. A dispatched child has',
       '  `origin: "subagent"` and `delegationDepth: 1`; `parentSession` alone does',
       '  not identify dispatched work because side conversations and rewind',
       '  children also carry it.',
       '- The schema version is in the filename (`session.v4.jsonl.zstd`; older files',
       '  are `session.v3.jsonl.zstd` or `session.jsonl.zstd`). Read the header',
       "  record's `version` instead of guessing from the name.",
-      '- Each file is a concatenation of independent zstd frames, and the `zstd` CLI',
-      '  is usually absent. See `../../using-superpowers/references/dsh-tools.md` for the',
-      '  frame-by-frame Node decompression command.',
-      '- Records are JSON lines carrying `type`, `seq`, `time`, and `data`. Establish',
-      '  what each type means from the records themselves \u2014 never import a meaning',
-      '  from another harness.'
+      '- Each file is a concatenation of independent zstd frames, one per header or',
+      '  durable event batch (not one per record), and the `zstd` CLI is usually',
+      '  absent. DSH\'s Node 24+ runtime decodes the whole file with',
+      '  `zlib.zstdDecompressSync`; see `../../using-superpowers/references/dsh-tools.md`',
+      '  for the command and the per-frame fallback.',
+      '- Records are JSON lines carrying `type`, `seq`, `time`, and `data`, and may',
+      '  also carry fields such as `surfaceOp` or `sourceEventSeqs`. Establish what',
+      '  each type means from the records themselves \u2014 never import a meaning from',
+      '  another harness.'
     ].join('\n')
   },
   {
@@ -316,8 +335,8 @@ export const TRANSFORMS: Transform[] = [
       '# Diagnosing Superpowers',
       '',
       '> **DeepSeek Harness note.** Resolve `<SKILL_DIR>` from the base directory',
-      '> the `skill` tool reports. A fresh `subagent` does not inherit this skill',
-      '> directory or its shell cwd, so replace every relative prompt or reference',
+      '> the `skill` tool reports. A fresh `subagent` starts in the caller\'s workspace directory',
+      '> but does not inherit this skill directory, so replace every relative prompt or reference',
       '> path (`prompts/<file>`, `references/<file>`) with `<SKILL_DIR>/<file>` before',
       '> dispatching an analyst, scrubber, or matcher. Write',
       '> `CONTEXT_SAFETY_PATH=<SKILL_DIR>/references/context-safety.md` in the',
@@ -337,22 +356,94 @@ export const TRANSFORMS: Transform[] = [
       '',
       '> **DeepSeek Harness note.** When the profile mounts `enter_worktree`, use',
       '> `enter_worktree({ name: "<branch>", from: "<START_HEAD>" })` instead of',
-      '> `git worktree add`. It moves this session\'s cwd to the new worktree;',
-      '> verify `git rev-parse HEAD` against `START_HEAD` before setup. Use',
+      '> `git worktree add`. DSH creates new worktrees under `.agents/worktrees/`',
+      '> in the source repository and moves this session\'s cwd to the new worktree;',
+      '> omit `from` to enter an existing worktree in that pool. Verify',
+      '> `git rev-parse HEAD` against `START_HEAD` before setup. Use',
       '> `exit_worktree()` to return to the source checkout; it leaves the worktree',
-      '> and branch in place, so cleanup remains explicit. DSH shell calls are',
-      '> stateless: record `START_HEAD` and the worktree path in the ledger, then',
-      '> pass `workdir` or use `git -C <path>` on every later call instead of',
-      '> relying on `cd` or exported variables.',
+      '> and branch in place, so cleanup remains explicit. DSH may reclaim a clean,',
+      '> unreferenced checkout when the session that created it is archived. DSH',
+      '> shell calls are stateless: record `START_HEAD` and the worktree path in the',
+      '> ledger, then pass `workdir` or use `git -C <path>` on every later call',
+      '> instead of relying on `cd` or exported variables.',
       '',
       '## Overview'
     ].join('\n')
+  },
+  {
+    name: 'using-git-worktrees: cleanup stays explicit on DSH',
+    file: 'using-git-worktrees/SKILL.md',
+    find: 'Native tools handle directory placement, branch creation, and cleanup automatically. Using `git worktree add` when you have a native tool creates phantom state your harness can\'t see or manage.',
+    replace: 'Native tools handle directory placement and branch creation; DSH\'s `enter_worktree` leaves cleanup explicit, and `exit_worktree` only returns to the source checkout. Using `git worktree add` when you have a native tool creates phantom state your harness can\'t see or manage.'
+  },
+  {
+    name: 'using-git-worktrees: DSH native tool does not own cleanup',
+    file: 'using-git-worktrees/SKILL.md',
+    find: 'A native tool (e.g. `EnterWorktree`) owns placement, branching, and cleanup. Bypassing it is the #1 mistake — it creates phantom state your harness can\'t see or manage.',
+    replace: 'A native tool (e.g. `enter_worktree`) owns placement and branching; DSH leaves cleanup explicit. Bypassing it is the #1 mistake — it creates phantom state your harness can\'t see or manage.'
   },
   {
     name: 'finishing-a-development-branch: name the DSH workspace-exit tool',
     file: 'finishing-a-development-branch/SKILL.md',
     find: '**Otherwise:** The host environment owns this workspace \u2014 leave it in\nplace. If your platform provides a workspace-exit tool, use it.',
     replace: '**Otherwise:** The host environment owns this workspace \u2014 leave it in\nplace. If the profile mounts `exit_worktree`, use it to return the session to\nthe source checkout; it does not delete the worktree or branch.'
+  },
+  {
+    name: 'finishing-a-development-branch: DSH stateless shell and host-owned cleanup',
+    file: 'finishing-a-development-branch/SKILL.md',
+    find: '# Finishing a Development Branch\n\n## Overview',
+    replace: [
+      '# Finishing a Development Branch',
+      '',
+      '> **DeepSeek Harness note.** DSH shell calls are stateless: variables such as',
+      '> `GIT_DIR`, `GIT_COMMON`, `WORKTREE_PATH`, or `MAIN_ROOT` assigned in one',
+      '> `bash`/`pwsh` call do not survive into the next call. Capture and print the',
+      '> absolute paths at Step 2, keep them in the conversation or ledger, and',
+      '> substitute those literal paths in later commands, pass `workdir`, or use',
+      '> `git -C <path>`. Run any multi-line block that defines and uses its own',
+      '> variables in one shell call. Do not rely on `cd` from an earlier call.',
+      '> A worktree created by `enter_worktree` is host-owned: `exit_worktree` returns',
+      '> to the source checkout but leaves the worktree and branch in place. Git',
+      '> refuses `git branch -d` while that linked worktree still checks out the',
+      '> branch; do not force it. Report that the worktree and branch remain for the',
+      '> host or your human partner to clean up.',
+      '',
+      '## Overview'
+    ].join('\n')
+  },
+  {
+    name: 'finishing-a-development-branch: print captured paths for stateless DSH calls',
+    file: 'finishing-a-development-branch/SKILL.md',
+    find: [
+      'GIT_DIR=$(cd "$(git rev-parse --git-dir)" 2>/dev/null && pwd -P)',
+      'GIT_COMMON=$(cd "$(git rev-parse --git-common-dir)" 2>/dev/null && pwd -P)',
+      '# Capture now, while still inside the workspace — Step 5 changes directory',
+      '# before cleanup (Step 6) needs this value',
+      'WORKTREE_PATH=$(git rev-parse --show-toplevel)'
+    ].join('\n'),
+    replace: [
+      'GIT_DIR=$(cd "$(git rev-parse --git-dir)" 2>/dev/null && pwd -P)',
+      'GIT_COMMON=$(cd "$(git rev-parse --git-common-dir)" 2>/dev/null && pwd -P)',
+      '# Capture now, while still inside the workspace — Step 5 changes directory',
+      '# before cleanup (Step 6) needs this value. Print the paths so a later',
+      '# stateless DSH shell call can substitute the literal values.',
+      'WORKTREE_PATH=$(git rev-parse --show-toplevel)',
+      'MAIN_ROOT=$(git -C "$(git rev-parse --git-common-dir)/.." rev-parse --show-toplevel)',
+      'printf \'GIT_DIR=%s\\nGIT_COMMON=%s\\nWORKTREE_PATH=%s\\nMAIN_ROOT=%s\\n\' \\',
+      '  "$GIT_DIR" "$GIT_COMMON" "$WORKTREE_PATH" "$MAIN_ROOT"'
+    ].join('\n')
+  },
+  {
+    name: 'finishing-a-development-branch: run worktree removal from the main checkout by path',
+    file: 'finishing-a-development-branch/SKILL.md',
+    find: [
+      'git worktree remove "$WORKTREE_PATH"',
+      'git worktree prune  # Self-healing: clean up any stale registrations'
+    ].join('\n'),
+    replace: [
+      'git -C "<MAIN_ROOT>" worktree remove "<WORKTREE_PATH>"',
+      'git -C "<MAIN_ROOT>" worktree prune  # Self-healing: clean up any stale registrations'
+    ].join('\n')
   }
 ]
 
@@ -387,6 +478,18 @@ for (const prompt of ['scrub.md', 'scrub-audit.md']) {
 }
 
 TRANSFORMS.push(
+  {
+    name: 'diagnosing-superpowers: analyst context safety uses the recorded path',
+    file: 'diagnosing-superpowers/prompts/analyst-common.md',
+    find: 'Context safety: follow `references/context-safety.md`, named in CASE, on',
+    replace: 'Context safety: follow `CONTEXT_SAFETY_PATH`, recorded in CASE, on'
+  },
+  {
+    name: 'diagnosing-superpowers: matcher context safety uses the skill directory',
+    file: 'diagnosing-superpowers/prompts/similar-session.md',
+    find: 'Apply `references/context-safety.md` to CANDIDATE.',
+    replace: 'Apply `<SKILL_DIR>/references/context-safety.md` to CANDIDATE.'
+  },
   {
     name: 'diagnosing-superpowers: case template records the absolute context-safety path',
     file: 'diagnosing-superpowers/templates/case.md',
@@ -488,7 +591,38 @@ TRANSFORMS.push(
     name: 'writing-skills: resolve render-graphs from the skill directory',
     file: 'writing-skills/references/flowcharts.md',
     find: 'node ./render-graphs.js ../some-skill           # Each diagram separately\nnode ./render-graphs.js ../some-skill --combine # All diagrams in one SVG',
-    replace: 'node "<writing-skills-skill-dir>/render-graphs.js" ../some-skill           # Each diagram separately\nnode "<writing-skills-skill-dir>/render-graphs.js" ../some-skill --combine # All diagrams in one SVG'
+    replace: 'node "<writing-skills-skill-dir>/render-graphs.js" "<target-skill-dir>"           # Each diagram separately\nnode "<writing-skills-skill-dir>/render-graphs.js" "<target-skill-dir>" --combine # All diagrams in one SVG'
+  },
+  {
+    name: 'writing-skills: render-graphs targets an absolute skill path on DSH',
+    file: 'writing-skills/references/flowcharts.md',
+    find: "**Visualizing for your human partner:** Use `render-graphs.js` in the writing-skills directory to render a skill's flowcharts to SVG, run from there:",
+    replace: "**Visualizing for your human partner:** Use `render-graphs.js` in the writing-skills directory to render a skill's flowcharts to SVG. On DSH, run it with the project as `workdir` and pass the target skill directory as an absolute path:"
+  },
+  {
+    name: 'writing-skills: bundled scripts resolve from the skill base directory on DSH',
+    file: 'writing-skills/SKILL.md',
+    find: 'Invoke bundled scripts through their interpreter in the prose (`bash scripts/tool.sh`, `node scripts/tool.js`), never by bare path: some harness plugin packagers strip executable bits, and a bare `scripts/tool.sh` fails there with `Permission denied`.',
+    replace: 'Invoke bundled scripts through their interpreter and an absolute path resolved from the skill\'s base directory (`bash "<skill-dir>/scripts/tool.sh"`, `node "<skill-dir>/scripts/tool.js"`), never by a bare or cwd-relative path: some harness plugin packagers strip executable bits, and DSH shell calls start in the project workspace, so `scripts/tool.sh` fails there with `Permission denied` or a missing file.'
+  },
+  {
+    name: 'systematic-debugging: resolve find-polluter from the skill base directory',
+    file: 'systematic-debugging/root-cause-tracing.md',
+    find: [
+      'Use the bisection script `find-polluter.sh` in this directory:',
+      '',
+      '```bash',
+      "bash ./find-polluter.sh '.git' 'src/**/*.test.ts'",
+      '```'
+    ].join('\n'),
+    replace: [
+      'Use the bisection script `find-polluter.sh` from the `systematic-debugging`',
+      "skill's base directory, with the project as `workdir`:",
+      '',
+      '```bash',
+      "bash \"<systematic-debugging-skill-dir>/find-polluter.sh\" '.git' 'src/**/*.test.ts'",
+      '```'
+    ].join('\n')
   },
   {
     name: 'writing-skills: label Anthropic guidance as upstream-only',
@@ -510,8 +644,207 @@ TRANSFORMS.push(
   {
     name: 'subagent-driven-development: select a DSH route instead of a bare model',
     file: 'subagent-driven-development/SKILL.md',
-    find: "**Always specify the model explicitly when dispatching a subagent.** An\nomitted model inherits your session's model \u2014 often the most capable and\nmost expensive \u2014 which silently defeats this section.",
-    replace: "**On DSH, select a returned route when available.** Call\n`list_subagent_models` and pass `provider` + `model`; if route selection\nis unavailable, omit both and inherit the default. A bare `model` is invalid."
+    find: [
+      '## Model Selection',
+      '',
+      'Use the least powerful model that can handle each role to conserve cost and increase speed.',
+      '',
+      '**Mechanical implementation tasks** (isolated functions, clear specs, 1-2 files): use a fast, cheap model. Most implementation tasks are mechanical when the plan is well-specified.',
+      '',
+      '**Integration and judgment tasks** (multi-file coordination, pattern matching, debugging): use a standard model.',
+      '',
+      '**Architecture and design tasks**: use the most capable available model.',
+      'The final whole-branch review is one of these — dispatch it on the most',
+      'capable available model, not the session default.',
+      '',
+      '**Review tasks**: choose the model with the same judgment, scaled to the',
+      "diff's size, complexity, and risk. A small mechanical diff does not need the",
+      'most capable model; a subtle concurrency change does. Scoped re-reviews of',
+      'small fix diffs take a cheap-to-mid tier.',
+      '',
+      '**Fix-loop escalation (rounds 4-5)**: use a model at least one tier above',
+      'the implementer that got stuck.',
+      '',
+      '**Always specify the model explicitly when dispatching a subagent.** An',
+      "omitted model inherits your session's model — often the most capable and",
+      'most expensive — which silently defeats this section.',
+      '',
+      '**Turn count beats token price.** Wall-clock and context cost scale with how',
+      'many turns a subagent takes, and the cheapest models routinely take 2-3× the',
+      'turns on multi-step work — costing more overall. Use a mid-tier model as the',
+      'floor for reviewers and for implementers working from prose descriptions.',
+      "When the task's plan text contains the complete code to write, the",
+      'implementation is transcription plus testing: use the cheapest tier for',
+      'that implementer. Single-file mechanical fixes also take the cheapest tier.',
+      '',
+      '**Task complexity signals (implementation tasks):**',
+      '',
+      '- Touches 1-2 files with a complete spec → cheap model',
+      '- Touches multiple files with integration concerns → standard model',
+      '- Requires design judgment or broad codebase understanding → most capable model',
+      ''
+    ].join('\n'),
+    replace: [
+      '## Model Selection',
+      '',
+      'Use the least expensive returned route that can handle each role without',
+      'extra turns. DSH exposes authorized `provider`/`model` routes, not universal',
+      'capability tiers.',
+      '',
+      '**Mechanical tasks** (isolated functions, clear specs, 1-2 files): prefer a',
+      'lower-cost returned route. Most implementation tasks are mechanical when the',
+      'plan is well-specified.',
+      '',
+      '**Integration and judgment tasks** (multi-file coordination, pattern',
+      'matching, debugging): prefer a route whose returned name or description',
+      'indicates stronger reasoning.',
+      '',
+      '**Architecture and design tasks**: use the strongest returned route. The',
+      'final whole-branch review is one of these — do not assume the session default',
+      'is strongest.',
+      '',
+      "**Review tasks**: scale to the diff's size, complexity, and risk. Scoped",
+      're-reviews of small fix diffs can use a lighter returned route.',
+      '',
+      '**Fix-loop escalation (rounds 4-5)**: use a stronger returned route than the',
+      'stuck implementer; if none is available, a fresh context is still the change.',
+      '',
+      '**Selecting a route:** call `list_subagent_models` with no arguments for',
+      'authorized providers, with `provider` for its models, and with `provider` +',
+      '`model` for reasoning efforts. Pass `provider` + `model` together on',
+      '`subagent`, and `reasoning_effort` only with both. If route selection is',
+      'unavailable or no suitable route is returned, omit them to inherit the',
+      'configured or parent default. A bare `model` is invalid.',
+      '',
+      '**Turn count beats token price.** An under-powered route can take 2-3× the',
+      'turns on multi-step work and cost more overall. Prefer a middle-capability',
+      'returned route for reviewers and prose-driven implementers. When the plan',
+      'contains the complete code, transcription plus testing can use a lighter',
+      'returned route, as can single-file mechanical fixes.',
+      '',
+      '**Task complexity signals:**',
+      '- Touches 1-2 files with a complete spec → lighter returned route',
+      '- Touches multiple files with integration concerns → middle returned route',
+      '- Requires design judgment or broad codebase understanding → strongest route',
+      ''
+    ].join('\n')
+  },
+  {
+    name: 'subagent-driven-development: wait for children asynchronously on DSH',
+    file: 'subagent-driven-development/SKILL.md',
+    find: [
+      '**Waiting on dispatched subagents:** never poll a wait interface with',
+      'short timeouts, and never sit in one silent, open-ended wait either.',
+      'While you have local work — ledger updates, packaging the next review,',
+      'reading reports — keep working; child results arrive on their own.',
+      'When you are genuinely idle, wait in bounded stretches (five to ten',
+      'minutes, where your platform allows), and between stretches post one',
+      'line of status and reconcile your live children: list them, and chase',
+      'any that finished without reporting. A bounded stretch keeps nearly',
+      "all of a long wait's efficiency while guaranteeing a stuck or lost",
+      'child is noticed within minutes, not at the end of the session.'
+    ].join('\n'),
+    replace: [
+      '**Waiting on dispatched subagents:** never poll with short timeouts.',
+      'While you have local work — ledger updates, packaging the next review,',
+      'reading reports — keep working; child results arrive on their own.',
+      'On DSH, when only waiting remains, end your turn instead of sleeping or',
+      'polling: a completion notice starts a new turn. If you must wait in-turn,',
+      'call `wait_agent({ timeout_ms: 300000 })` for a bounded stretch (up to',
+      '600000), post one status line, then `list_agents({})` to reconcile live',
+      'children and chase any that finished without reporting. This notices a',
+      'stuck or lost child within minutes, not at the end of the session.'
+    ].join('\n')
+  },
+  {
+    name: 'subagent-driven-development: reviewer template uses DSH route selection',
+    file: 'subagent-driven-development/task-reviewer-prompt.md',
+    find: '- `[MODEL]` — REQUIRED: reviewer model per SKILL.md Model Selection',
+    replace: [
+      '- Optional route: choose `provider` + `model` from `list_subagent_models`',
+      '  per SKILL.md Model Selection; omit both to inherit the default'
+    ].join('\n')
+  },
+  {
+    name: 'subagent-driven-development: re-review template uses DSH route selection',
+    file: 'subagent-driven-development/re-review-prompt.md',
+    find: [
+      '- `[MODEL]` — REQUIRED: reviewer model per SKILL.md Model Selection; scoped',
+      '  re-reviews of small fix diffs take a cheap-to-mid tier'
+    ].join('\n'),
+    replace: [
+      '- Optional route: choose `provider` + `model` from `list_subagent_models`',
+      '  per SKILL.md Model Selection; omit both to inherit the default'
+    ].join('\n')
+  },
+  {
+    name: 'subagent-driven-development: final review uses the strongest returned route',
+    file: 'subagent-driven-development/references/final-review.md',
+    find: "on the most capable available model (see SKILL.md's Model Selection), using",
+    replace: "on the strongest returned route (see SKILL.md's Model Selection), using"
+  },
+  {
+    name: 'subagent-driven-development: fix-loop escalation uses a returned route',
+    file: 'subagent-driven-development/references/fix-loop.md',
+    find: [
+      '**Rounds 4-5 — dispatch a fresh implementer on a more capable model** (per',
+      "SKILL.md's Model Selection), with the brief path, the report-file path, the open"
+    ].join('\n'),
+    replace: [
+      '**Rounds 4-5 — dispatch a fresh implementer on a stronger returned route** (per',
+      "SKILL.md's Model Selection; if none is available, the fresh context is still",
+      'the change), with the brief path, the report-file path, the open'
+    ].join('\n')
+  },
+  {
+    name: 'subagent-driven-development: handling blocked reports uses DSH routes',
+    file: 'subagent-driven-development/references/handling-reports.md',
+    find: [
+      "1. If it's a context problem, provide more context and re-dispatch with the same model",
+      '2. If the task requires more reasoning, re-dispatch with a more capable model'
+    ].join('\n'),
+    replace: [
+      "1. If it's a context problem, provide more context and re-dispatch on the same route (or resume the same child via `send_message`)",
+      '2. If the task requires more reasoning, re-dispatch on a stronger returned route, or with a fresh context when none is available'
+    ].join('\n')
+  },
+  {
+    name: 'subagent-driven-development: implementer escalation uses a returned route',
+    file: 'subagent-driven-development/implementer-prompt.md',
+    find: [
+      '    The controller can provide more context, re-dispatch with a more capable model,',
+      '    or break the task into smaller pieces.'
+    ].join('\n'),
+    replace: [
+      '    The controller can provide more context, re-dispatch on a stronger returned',
+      '    route (or a fresh context), or break the task into smaller pieces.'
+    ].join('\n')
+  },
+  {
+    name: 'executing-plans: inline review uses a returned DSH route',
+    file: 'executing-plans/SKILL.md',
+    find: [
+      'A fully specified plan makes inline execution transcription plus testing:',
+      'it runs well on a mid-tier session model, and the one place the most',
+      'capable model earns its cost is the final review, which this skill'
+    ].join('\n'),
+    replace: [
+      'A fully specified plan makes inline execution transcription plus testing:',
+      'it runs well on a capable session model, and the one place a stronger',
+      'returned route earns its cost is the final review, which this skill'
+    ].join('\n')
+  },
+  {
+    name: 'executing-plans: final reviewer uses the strongest returned route',
+    file: 'executing-plans/SKILL.md',
+    find: [
+      '**With a subagent tool:** dispatch the reviewer on the most capable',
+      'available model — the whole-branch review is a judgment task — using'
+    ].join('\n'),
+    replace: [
+      '**With a subagent tool:** dispatch the reviewer on the strongest route',
+      'returned by `list_subagent_models` — a judgment task — using'
+    ].join('\n')
   },
   {
     name: 'executing-plans: select a DSH route instead of a bare model',

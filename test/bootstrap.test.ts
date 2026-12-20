@@ -32,11 +32,11 @@ describe('composeBootstrap', () => {
   })
 
   it('carries the DSH tool mapping the skills depend on', () => {
-    const text = composeBootstrap('BODY')
+    const text = composeBootstrap('BODY', '/opt/dsh-superpowers/skills/using-superpowers')
     for (const tool of ['pwsh', 'read', 'write', 'edit', 'apply_patch', 'glob', 'grep', 'todo_write', 'subagent', 'ask_user_question', 'enter_worktree']) {
       assert.match(text, new RegExp(`\`${tool}\``), `the mapping omits ${tool}`)
     }
-    assert.match(text, /references\/dsh-tools\.md/)
+    assert.match(text, /\/opt\/dsh-superpowers\/skills\/using-superpowers\/references\/dsh-tools\.md/)
   })
 })
 
@@ -71,6 +71,10 @@ describe('createBootstrapText', () => {
     assert.ok(first.startsWith(BOOTSTRAP_MARKER))
     assert.match(first, /Invoke relevant or requested skills BEFORE any response/)
     assert.match(first, /Invoking skills on DSH/)
+    assert.ok(
+      first.includes(`${join(skillsRoot, 'using-superpowers')}/references/dsh-tools.md`),
+      'the bootstrap must expose the absolute DSH platform reference path',
+    )
     assert.equal(text({}), first)
   })
 

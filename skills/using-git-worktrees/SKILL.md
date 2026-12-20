@@ -7,13 +7,16 @@ description: Use when starting feature work that needs isolation from current wo
 
 > **DeepSeek Harness note.** When the profile mounts `enter_worktree`, use
 > `enter_worktree({ name: "<branch>", from: "<START_HEAD>" })` instead of
-> `git worktree add`. It moves this session's cwd to the new worktree;
-> verify `git rev-parse HEAD` against `START_HEAD` before setup. Use
+> `git worktree add`. DSH creates new worktrees under `.agents/worktrees/`
+> in the source repository and moves this session's cwd to the new worktree;
+> omit `from` to enter an existing worktree in that pool. Verify
+> `git rev-parse HEAD` against `START_HEAD` before setup. Use
 > `exit_worktree()` to return to the source checkout; it leaves the worktree
-> and branch in place, so cleanup remains explicit. DSH shell calls are
-> stateless: record `START_HEAD` and the worktree path in the ledger, then
-> pass `workdir` or use `git -C <path>` on every later call instead of
-> relying on `cd` or exported variables.
+> and branch in place, so cleanup remains explicit. DSH may reclaim a clean,
+> unreferenced checkout when the session that created it is archived. DSH
+> shell calls are stateless: record `START_HEAD` and the worktree path in the
+> ledger, then pass `workdir` or use `git -C <path>` on every later call
+> instead of relying on `cd` or exported variables.
 
 ## Overview
 
@@ -47,6 +50,7 @@ git rev-parse --show-superproject-working-tree 2>/dev/null
 **If `GIT_DIR != GIT_COMMON` (and not a submodule):** You are already in a linked worktree. Skip to Step 2 (Project Setup). Do NOT create another worktree.
 
 Report with branch state:
+
 - On a branch: "Already in isolated workspace at `<path>` on branch `<name>`."
 - Detached HEAD: "Already in isolated workspace at `<path>` (detached HEAD, externally managed). Branch creation needed at finish time."
 
@@ -66,7 +70,7 @@ Honor any existing declared preference without asking. If the user declines cons
 
 The user has asked for an isolated workspace (Step 0 consent). Do you already have a way to create a worktree? It might be a tool with a name like `EnterWorktree` or `create_worktree`, a `/worktree` command, or a `--worktree` flag. If you do, use it (passing `<START_HEAD>` if the tool accepts a base ref or revision), then verify the base commit before Step 2.
 
-Native tools handle directory placement, branch creation, and cleanup automatically. Using `git worktree add` when you have a native tool creates phantom state your harness can't see or manage.
+Native tools handle directory placement and branch creation; DSH's `enter_worktree` leaves cleanup explicit, and `exit_worktree` only returns to the source checkout. Using `git worktree add` when you have a native tool creates phantom state your harness can't see or manage.
 
 **Work in the new worktree.** Some tools move your session into it (`EnterWorktree` does); others (`create_worktree`) leave you in your current checkout and return the new path. Run the base check below, Step 2, Step 3, and all of the work in that new worktree path, not in the checkout you started from.
 
@@ -194,7 +198,7 @@ Ready to implement <feature-name>
 | Excuse | Reality |
 |--------|---------|
 | "I'm obviously not in a worktree — no need to check" | Run Step 0. Harness-created isolation and submodules both fool eyeballing; the detection commands settle it. |
-| "`git worktree add` is quicker than hunting for a native tool" | A native tool (e.g. `EnterWorktree`) owns placement, branching, and cleanup. Bypassing it is the #1 mistake — it creates phantom state your harness can't see or manage. |
+| "`git worktree add` is quicker than hunting for a native tool" | A native tool (e.g. `enter_worktree`) owns placement and branching; DSH leaves cleanup explicit. Bypassing it is the #1 mistake — it creates phantom state your harness can't see or manage. |
 | "The worktree directory is surely ignored already" | Run `git check-ignore`. An unignored worktree directory commits the whole tree into the repo. |
 | "Any directory name works" | Explicit instructions beat an existing project-local directory, which beats the `.worktrees/` default. |
 | "The workspace is fresh — baseline tests can wait" | A dirty baseline makes every later failure ambiguous. Run the tests now; proceeding past failures is your human partner's call. |

@@ -66,7 +66,11 @@ acting on a task that names or clearly matches that skill:
 - Skills are addressable by bare name: `brainstorming`, `writing-plans`,
   `systematic-debugging`, `test-driven-development`, `using-git-worktrees`,
   `subagent-driven-development`, `dispatching-parallel-agents`, and the rest.
-- `using-superpowers` itself is discoverable the same way.
+- `using-superpowers` itself is already loaded in a top-level session
+  through the session bootstrap system-prompt section; do not call
+  `skill` for it again. A dispatched subagent does not receive the
+  bootstrap and follows the `<SUBAGENT-STOP>` block when it loads the skill
+  explicitly.
 
 ## User Instructions
 

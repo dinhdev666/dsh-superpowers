@@ -59,8 +59,8 @@ those, stop and ask.
   subagent-driven-development.
 
 A fully specified plan makes inline execution transcription plus testing:
-it runs well on a mid-tier session model, and the one place the most
-capable model earns its cost is the final review, which this skill
+it runs well on a capable session model, and the one place a stronger
+returned route earns its cost is the final review, which this skill
 dispatches separately. Tell your human partner so when they choose inline.
 
 Prefer subagent-driven-development when your human partner
@@ -263,8 +263,8 @@ Run `bash ../subagent-driven-development/scripts/review-package PLAN_FILE MERGE_
 by its absolute path, from the working tree you're executing in (MERGE_BASE = the commit the branch started from, e.g.
 `git merge-base main HEAD`) and review from the file it prints.
 
-**With a subagent tool:** dispatch the reviewer on the most capable
-available model — the whole-branch review is a judgment task — using
+**With a subagent tool:** dispatch the reviewer on the strongest route
+returned by `list_subagent_models` — a judgment task — using
 requesting-code-review's
 [code-reviewer.md](../requesting-code-review/code-reviewer.md), with the
 package path, the plan and spec paths, the plan's Review Focus section

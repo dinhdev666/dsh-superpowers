@@ -51,6 +51,7 @@ digraph when_to_use {
 ```
 
 **vs. Executing Plans (inline):**
+
 - Fresh subagent per task (no context pollution) instead of one context doing every task
 - Review after each task (spec compliance + code quality) instead of only at the end
 - Costs a fresh context per task and per review; inline costs one context plus one final reviewer
@@ -143,40 +144,45 @@ ledger.
 
 ## Model Selection
 
-Use the least powerful model that can handle each role to conserve cost and increase speed.
+Use the least expensive returned route that can handle each role without
+extra turns. DSH exposes authorized `provider`/`model` routes, not universal
+capability tiers.
 
-**Mechanical implementation tasks** (isolated functions, clear specs, 1-2 files): use a fast, cheap model. Most implementation tasks are mechanical when the plan is well-specified.
+**Mechanical tasks** (isolated functions, clear specs, 1-2 files): prefer a
+lower-cost returned route. Most implementation tasks are mechanical when the
+plan is well-specified.
 
-**Integration and judgment tasks** (multi-file coordination, pattern matching, debugging): use a standard model.
+**Integration and judgment tasks** (multi-file coordination, pattern
+matching, debugging): prefer a route whose returned name or description
+indicates stronger reasoning.
 
-**Architecture and design tasks**: use the most capable available model.
-The final whole-branch review is one of these — dispatch it on the most
-capable available model, not the session default.
+**Architecture and design tasks**: use the strongest returned route. The
+final whole-branch review is one of these — do not assume the session default
+is strongest.
 
-**Review tasks**: choose the model with the same judgment, scaled to the
-diff's size, complexity, and risk. A small mechanical diff does not need the
-most capable model; a subtle concurrency change does. Scoped re-reviews of
-small fix diffs take a cheap-to-mid tier.
+**Review tasks**: scale to the diff's size, complexity, and risk. Scoped
+re-reviews of small fix diffs can use a lighter returned route.
 
-**Fix-loop escalation (rounds 4-5)**: use a model at least one tier above
-the implementer that got stuck.
+**Fix-loop escalation (rounds 4-5)**: use a stronger returned route than the
+stuck implementer; if none is available, a fresh context is still the change.
 
-**On DSH, select a returned route when available.** Call
-`list_subagent_models` and pass `provider` + `model`; if route selection
-is unavailable, omit both and inherit the default. A bare `model` is invalid.
+**Selecting a route:** call `list_subagent_models` with no arguments for
+authorized providers, with `provider` for its models, and with `provider` +
+`model` for reasoning efforts. Pass `provider` + `model` together on
+`subagent`, and `reasoning_effort` only with both. If route selection is
+unavailable or no suitable route is returned, omit them to inherit the
+configured or parent default. A bare `model` is invalid.
 
-**Turn count beats token price.** Wall-clock and context cost scale with how
-many turns a subagent takes, and the cheapest models routinely take 2-3× the
-turns on multi-step work — costing more overall. Use a mid-tier model as the
-floor for reviewers and for implementers working from prose descriptions.
-When the task's plan text contains the complete code to write, the
-implementation is transcription plus testing: use the cheapest tier for
-that implementer. Single-file mechanical fixes also take the cheapest tier.
+**Turn count beats token price.** An under-powered route can take 2-3× the
+turns on multi-step work and cost more overall. Prefer a middle-capability
+returned route for reviewers and prose-driven implementers. When the plan
+contains the complete code, transcription plus testing can use a lighter
+returned route, as can single-file mechanical fixes.
 
-**Task complexity signals (implementation tasks):**
-- Touches 1-2 files with a complete spec → cheap model
-- Touches multiple files with integration concerns → standard model
-- Requires design judgment or broad codebase understanding → most capable model
+**Task complexity signals:**
+- Touches 1-2 files with a complete spec → lighter returned route
+- Touches multiple files with integration concerns → middle returned route
+- Requires design judgment or broad codebase understanding → strongest route
 
 ## The Task Loop
 
@@ -188,16 +194,15 @@ Everything you paste into a dispatch prompt — and everything a subagent
 prints back — stays resident in your context for the rest of the session
 and is re-read on every later turn. Hand artifacts over as files.
 
-**Waiting on dispatched subagents:** never poll a wait interface with
-short timeouts, and never sit in one silent, open-ended wait either.
+**Waiting on dispatched subagents:** never poll with short timeouts.
 While you have local work — ledger updates, packaging the next review,
 reading reports — keep working; child results arrive on their own.
-When you are genuinely idle, wait in bounded stretches (five to ten
-minutes, where your platform allows), and between stretches post one
-line of status and reconcile your live children: list them, and chase
-any that finished without reporting. A bounded stretch keeps nearly
-all of a long wait's efficiency while guaranteeing a stuck or lost
-child is noticed within minutes, not at the end of the session.
+On DSH, when only waiting remains, end your turn instead of sleeping or
+polling: a completion notice starts a new turn. If you must wait in-turn,
+call `wait_agent({ timeout_ms: 300000 })` for a bounded stretch (up to
+600000), post one status line, then `list_agents({})` to reconcile live
+children and chase any that finished without reporting. This notices a
+stuck or lost child within minutes, not at the end of the session.
 
 ### 1. Dispatch the implementer
 

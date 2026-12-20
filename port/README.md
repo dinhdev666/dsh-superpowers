@@ -15,7 +15,8 @@ The skill bodies under `skills/` are adapted from
 Jesse Vincent and contributors).
 
 The synced release is recorded in `package.json` as `dsh.superpowersUpstream`,
-currently **v7.1.0**.
+currently **v7.1.0**. Its post-release `dev` snapshot is recorded as
+`dsh.superpowersUpstreamCommit`, currently **2c6a1a3fc30fcd459eb1f860a579b0fce46f2889**.
 
 The shared skill text is kept as upstream wrote it, except where a DSH-only
 override replaces a file (see [Overrides](#overrides)) or the sync script
@@ -84,9 +85,9 @@ The tree at the time of writing:
 | --- | --- |
 | Skill directories | 15 upstream, 0 first-party |
 | Files | 75 |
-| Total bytes | 468,653 |
-| Synced upstream | v7.1.0 |
-| Adaptations | 47 of 47 (41 rewritten from upstream text, 6 upstream had already adopted) |
+| Total bytes | 475,778 |
+| Synced upstream | v7.1.0 + `dev` 2c6a1a3 |
+| Adaptations | 66 of 66 (60 rewritten from upstream text, 6 upstream had already adopted) |
 
 The first-party count grows as this project's own skills land: each one adds a
 directory, its files, and its bytes to this table. Every number here is
@@ -97,5 +98,5 @@ harness's home directory or skills directory, or a bare helper path, plus
 platform notes for the visual companion launcher, `CLAUDE.md` testing,
 worktree tools, diagnosing paths and transcripts, and inline execution.
 
-The largest `SKILL.md` is `executing-plans` at 19,967 bytes, below the
+The largest `SKILL.md` is `executing-plans` at 19,964 bytes, below the
 20,000-byte ceiling upstream's own skill-size check enforces.

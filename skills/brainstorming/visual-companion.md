@@ -7,7 +7,8 @@ Browser-based visual brainstorming companion for showing mockups, diagrams, and 
 Resolve helper paths from the `brainstorming` skill's base directory
 (the `skill` tool reports it as "Base directory for this skill"). The
 flags `--project-dir`, `--open`, and `--foreground` belong to the
-`scripts/start-server.sh` launcher; `scripts/server.cjs` reads
+`<brainstorming-skill-dir>/scripts/start-server.sh` launcher;
+`scripts/server.cjs` reads
 `BRAINSTORM_*` environment variables and does not parse command-line flags.
 
 - Start it as a DSH background job (`run_in_background: true`), so it
@@ -27,10 +28,17 @@ flags `--project-dir`, `--open`, and `--foreground` belong to the
 - The launcher prints startup JSON with `url`, `screen_dir`, and `state_dir`.
   Save those values in the conversation or plan ledger. `$STATE_DIR` is not
   exported into later DSH shell calls.
+- Every later step that writes `$STATE_DIR`, `$SCREEN_DIR`, or `state_dir`
+  means the literal absolute `<state_dir>` or `<screen_dir>` path from that
+  JSON (or `server-info`). Substitute the saved path; these are not shell
+  environment variables on DSH.
 - If you did not capture stdout, read
   `<project>/.superpowers/brainstorm/<session>/state/server-info`.
-- Stop it with `job_kill` on the background job, or with the
-  `scripts/stop-server.sh` helper.
+- Prefer `bash <brainstorming-skill-dir>/scripts/stop-server.sh <session-dir>`
+  (the session directory is the parent of `state_dir`) so it clears
+  `server-info` and writes `server-stopped`. If you use `job_kill` on the
+  background job instead, run that helper afterward: an abrupt kill alone
+  leaves the state files claiming the server is alive.
 - Restart it with the same `--project-dir`: it reuses the port, so an open
   tab reconnects on its own.
 

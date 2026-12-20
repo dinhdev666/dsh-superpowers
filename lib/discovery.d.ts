@@ -16,6 +16,11 @@ export interface SkillRecord {
     readonly path: string;
     readonly content: string;
 }
+/** One skill read, with whether a missing file was confirmed absent or unreadable. */
+export interface SkillReadObservation {
+    readonly record?: SkillRecord;
+    readonly complete: boolean;
+}
 /** Locator this provider hands to `get()`. */
 interface SkillLocator {
     readonly directory: string;
@@ -37,6 +42,13 @@ export interface DiscoverOptions {
  * @returns the parsed record, or `undefined` when it is absent or invalid.
  */
 export declare function readSkillDirectory(directory: string, logger?: HostLogger): Promise<SkillRecord | undefined>;
+/**
+ * Read one skill directory while distinguishing absence from a failed read.
+ * A missing `SKILL.md` is a normal non-skill folder; an existing file that
+ * cannot be read makes discovery incomplete so DSH retries instead of caching
+ * the skill as absent.
+ */
+export declare function readSkillDirectoryObservation(directory: string, logger?: HostLogger): Promise<SkillReadObservation>;
 /**
  * Discover every skill folder under `root`.
  * @returns candidates sorted by name, empty when the root is unreadable.
