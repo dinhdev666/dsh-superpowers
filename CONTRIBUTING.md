@@ -12,15 +12,20 @@ this project uses.
 | pnpm | 12, the version pinned in `package.json` as `packageManager` |
 
 ```sh
-pnpm install         # install devDependencies (TypeScript and Node types)
-pnpm run build       # tsc -p tsconfig.json -> lib/
-pnpm run typecheck   # tsc -p tsconfig.check.json: src, scripts, and test, no emit
-pnpm run test        # node --test "test/**/*.test.ts"
-pnpm run verify      # skill tree: frontmatter, names, and shipping references
-pnpm run invariants  # validate the generated skills/ tree against the DSH rules
-pnpm run compat      # check the plugin against the installed DSH SDK
-pnpm run sync        # rebuild skills/ from the upstream checkout (writes files)
-pnpm run check       # typecheck + build + test + verify + invariants + compat
+pnpm install           # install devDependencies (TypeScript and Node types)
+pnpm run build         # tsc -p tsconfig.json -> lib/
+pnpm run typecheck     # tsc -p tsconfig.check.json: src, scripts, test, no emit
+pnpm run lib:freshness # compare a temp tsc build byte-for-byte with committed lib/
+pnpm run test          # node --test "test/**/*.test.ts"
+pnpm run verify        # skill tree: frontmatter, names, references, size ceiling,
+                       # provider paths on disk, and generated manifest drift
+pnpm run validate-skills <dir> [--json]  # check a custom skill root
+pnpm run invariants    # generated tree: overrides, adaptations, manifest drift, no symlinks
+pnpm run upstream:status # compare recorded provenance with the upstream checkout
+pnpm run compat        # check the plugin against the installed DSH SDK
+pnpm run sync          # rebuild skills/ and the generated manifest from upstream
+pnpm run check         # typecheck + lib:freshness + build + test + verify +
+                       # invariants + compat
 ```
 
 Use the `pnpm run <script>` form. `pnpm <script>` also works for a script whose
@@ -29,7 +34,12 @@ own command rather than a script.
 
 `lib/` is compiled output, but it is committed and shipped: it is the entry point
 a profile loads. A change to `src/` is therefore incomplete until you run
-`pnpm run build` and commit the rebuilt `lib/` alongside it.
+`pnpm run build` and commit the rebuilt `lib/` alongside it. `pnpm run
+lib:freshness` compiles `src/` into a temporary directory and compares every
+file byte-for-byte with the committed `lib/`, so a source-only change fails the
+check even though `pnpm run build` would repair the working tree. The
+`pnpm run check` order is typecheck, lib freshness, build, test, verify,
+invariants, then compat.
 
 `pnpm-lock.yaml` is the lockfile. Commit its changes together with the dependency
 change that caused them.
@@ -41,10 +51,11 @@ These are not style preferences; the checks in `pnpm run check` depend on them.
 | Rule | Detail |
 | --- | --- |
 | English only | Source, comments, documentation, commit messages, branch names, and pull request text are written in English. `locale/*.json` and `docs/DETAIL.<language>.md` hold the localized copy they declare, and the copyright holder's legal name appears in `LICENSE`, `README.md`, and `package.json`. Nothing else may carry non-English text. |
-| `skills/` is generated | Never hand-edit the tree. A durable change goes in `scripts/lib/upstream-transforms.ts` (the rewrites, applied by `scripts/sync-from-upstream.ts`) or in `port/overrides/` (files copied over the synced tree). The next sync deletes anything else you add. |
+| `skills/` is generated | Never hand-edit the tree or `scripts/generated-skills.manifest.json`. A durable change goes in `scripts/lib/upstream-transforms.ts` (the rewrites, applied by `scripts/sync-from-upstream.ts`) or in `port/overrides/` (files copied over the synced tree). The next sync deletes anything else you add. A default sync rewrites the manifest with a SHA-256 pin for every generated file and override. |
 | First-party work is the default | This package is its own project; upstream supplies the shared skill text as one input, not the project's scope. A skill of this package ships from `port/overrides/<kebab-name>/` under a name upstream does not use. Provider, prompt, config, tooling, locale, and documentation changes are added where they belong, and only the upstream-derived part of the tree is regenerated. |
+| Regular files only | The generated tree, override layer, and upstream input contain regular files only. `pnpm run verify`, `pnpm run invariants`, and the sync reject symbolic links and special files instead of following or copying them. A user-controlled runtime `skillsDir` is separate: discovery accepts symlinked entries there and skips broken or looping links with a warning; the catalog doctor accepts symlinked skill directories and Markdown files and reports broken links and special files. |
 | `refers/` is never committed | It holds third-party reference material and is listed in `.gitignore`. |
-| `lib/` must match `src/` | Run `pnpm run build` after touching `src/`, and commit both. `pnpm run typecheck` covers `src/`, `scripts/`, and `test/`. |
+| `lib/` must match `src/` | Run `pnpm run build` after touching `src/`, and commit both. `pnpm run lib:freshness` compares a temporary build with committed `lib/` byte-for-byte. `pnpm run typecheck` covers `src/`, `scripts/`, and `test/`. |
 | No runtime dependencies | The plugin uses Node built-ins only, so a change in the harness dependency tree cannot break it. |
 | No generated directories | `node_modules/` and similar directories are ignored; keep it that way. |
 
@@ -152,9 +163,14 @@ Keep one logical change per branch and per pull request.
 `.github/workflows/ci.yml` runs two jobs on every push and pull request:
 
 - **Commit messages** checks every commit the push or pull request adds against
-  the rules above, so a commit that predates a rule is not re-litigated. Run the
-  same check locally with an explicit range, or audit the whole history (older
-  commits may predate the body-wrapping rule):
+  the rules above, so a commit that predates a rule is not re-litigated. A pull
+  request checks its base-to-head range; a push checks the previous tip-to-head
+  range; a push that starts a new branch checks every commit not on the default
+  branch, not only the tip. An idle new branch with zero added commits passes
+  with zero commits checked; a first push of the default branch itself audits
+  every commit reachable from the pushed tip. Run the same check locally with
+  an explicit range, or audit the whole history (older commits may predate the
+  body-wrapping rule):
 
   ```sh
   node scripts/check-commit-messages.ts HEAD~3..HEAD
@@ -166,12 +182,23 @@ Keep one logical change per branch and per pull request.
   treat that job as covering everything except the SDK contract, which only a
   machine with DSH installed can verify.
 
+Both jobs use actions pinned to reviewed full commit SHAs with a version
+comment, and neither checkout persists credentials in the repository. The
+workflow itself has read-only repository permissions.
+
+`.github/dependabot.yml` opens controlled weekly update pull requests for
+GitHub Actions and npm/pnpm dependencies. For GitHub Actions it updates both the
+pinned SHA and its version comment; the npm ecosystem reads
+`pnpm-lock.yaml`, this project's only package lockfile.
+
 ## Repository metadata
 
 `package.json` is the source of truth for the metadata GitHub shows. Its
 `description` is the repository description, and its `keywords` are the
 repository topics; GitHub keeps the topics as a set and chooses their display
-order, so compare them as sets. After changing either field, push both with:
+order, so compare them as sets. The manifest also declares `repository`,
+`homepage`, and `bugs` for the GitHub remote; keep those aligned if the remote
+moves. After changing `description` or `keywords`, push both with:
 
 ```sh
 slug=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
@@ -193,12 +220,18 @@ Commit messages check on the merge itself.
 
 Before you open one:
 
-1. Run `pnpm run check`. It type checks `src/`, `scripts/`, and `test/`, rebuilds
-   `lib/`, runs the test suite, verifies the skill tree, validates the tree
-   invariants, and checks the plugin against the installed DSH SDK.
-2. Commit the rebuilt `lib/` if `src/` changed, so the branch is complete.
-3. In the pull request description, report anything `pnpm run check` could not
+1. Run `pnpm run check`. It type checks `src/`, `scripts/`, and `test/`, proves
+   the committed `lib/` matches a fresh build before rebuilding it, runs the
+   test suite, verifies the skill tree including manifest drift, validates the
+   generated-tree invariants, and checks the plugin against the installed DSH
+   SDK.
+2. Commit the rebuilt `lib/` if `src/` changed, and commit
+   `scripts/generated-skills.manifest.json` with any default-tree sync, so the
+   branch is complete.
+3. If you changed a custom skill root, run
+   `pnpm run validate-skills <dir>` and report its result.
+4. In the pull request description, report anything `pnpm run check` could not
    verify on your machine. `pnpm run compat` prints `SKIPPED` and exits 0 when no
    DSH installation is present, which means unchecked rather than verified.
-4. Confirm no `refers/` content, no `node_modules/`, and no secrets - `.env`
+5. Confirm no `refers/` content, no `node_modules/`, and no secrets - `.env`
    files, keys, tokens, or credentials - are included in the diff.

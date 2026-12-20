@@ -2,10 +2,13 @@
 /**
  * Verify the bundled skill tree the way the DSH skill registry consumes it.
  *
- *   node scripts/verify-skills.ts
+ *   node scripts/verify-skills.ts [--root <dir>] [--manifest <file>] [--json]
  *
- * The provider under test is the one `src/index.ts` registers, so this check
- * exercises the source a maintainer edits, not the built copy in `lib/`.
+ * With no arguments the provider under test is the one `src/index.ts`
+ * registers for the packaged `skills/` tree. `--root` points the same provider
+ * at a temporary fixture, so negative cases can be exercised without touching
+ * the shipped tree. `--manifest` overrides the committed generated manifest;
+ * a custom root without `--manifest` skips the manifest comparison.
  *
  * Checks:
  *   1. `src/index.ts` registers a provider whose `list()` returns every
@@ -13,50 +16,100 @@
  *   2. Candidate shape matches `@deepseek-ai/dsh-skill`: kebab-case `name`
  *      equal to its directory, non-empty `description`, non-empty string
  *      `provider` shared by every candidate, finite `rank`, and a candidate
- *      `path` that is the skill's own `SKILL.md`.
+ *      `path` that is an existing regular file equal to the skill's own
+ *      `SKILL.md`. `resourceBase.path` must be that skill's real directory.
  *   3. No upstream `superpowers:` namespace prefix survived the port.
- *   4. Every relative markdown link and every referenced `scripts/...` or
- *      `references/...` path points at a file that ships in this package.
- *   5. Every `SKILL.md` stays under the size ceiling upstream enforces, so a
- *      harness that truncates a re-attached skill body cannot cut it in half.
- *   6. No skill directory ships skill-development material (`CREATION-LOG.md`,
- *      `test-*.md`), which an agent reading the directory could mistake for
- *      live instructions.
+ *   4. Every relative markdown link resolves against its containing file or
+ *      skill root. Backticked `scripts/...` and `references/...` prose may also
+ *      use a cross-skill basename, but only when exactly one file matches.
+ *   5. Every `SKILL.md` stays under the size ceiling upstream enforces.
+ *   6. No skill directory ships skill-development material.
+ *   7. The committed hash manifest lists exactly the shipped files, unless the
+ *      check runs against a custom root without a manifest.
  *
  * Exits non-zero listing every offender.
  *
  * @module scripts/verify-skills
  */
-import { readFile, stat } from 'node:fs/promises'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 
-import { ILLUSTRATIVE_PATHS, packageRoot, toPosix, walkFiles } from './lib/skill-tree.ts'
-
-const skillsRoot = join(packageRoot, 'skills')
-
-/** The SDK name rule; mirrors `SKILL_NAME` in `@deepseek-ai/dsh-skill`. */
-const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-
-/** A skill body is always `skills/<name>/SKILL.md`, never nested deeper. */
-const SKILL_FILE = /^[^/]+\/SKILL\.md$/
+import { parseManifest, type GeneratedManifest } from './lib/generated-manifest.ts'
+import { packageRoot } from './lib/skill-tree.ts'
+import {
+  collectVerificationProblems,
+  SKILL_SIZE_LIMIT as CORE_SKILL_SIZE_LIMIT
+} from './lib/verify-skills-core.ts'
 
 /**
- * Upstream's `tests/skill-size` ceiling, measured in bytes. DSH keeps a skill
- * body in the session log rather than re-attaching it after a compaction, but
- * the same reason applies: content a skill needs only sometimes belongs in
- * `references/`, which the agent reads fresh at the step that needs it.
+ * Keep the ceiling visible to documentation tests and the README. The core
+ * module owns the value; this assignment is the published constant.
  */
 const SKILL_SIZE_LIMIT = 20000
-
-/** Upstream's `tests/skill-layout` dev material, which must not ship in a skill. */
-const DEV_FILES = /^(?:CREATION-LOG\.md|test-.*\.md)$/
-
-const problems: string[] = []
-const fail = (message: string): void => {
-  problems.push(message)
+if (SKILL_SIZE_LIMIT !== CORE_SKILL_SIZE_LIMIT) {
+  throw new Error('verify-skills: the published size ceiling disagrees with the core module')
 }
 
-// ---- 1 & 2: drive the real provider -----------------------------------------
+const defaultRoot = join(packageRoot, 'skills')
+const defaultManifest = join(packageRoot, 'scripts', 'generated-skills.manifest.json')
+
+function usage(problem?: string, code = 2): never {
+  if (problem) console.error(`verify-skills: ${problem}\n`)
+  console.error('usage: node scripts/verify-skills.ts [--root <dir>] [--manifest <file>] [--json]')
+  console.error('')
+  console.error('  --root <dir>       validate this skill tree instead of skills/')
+  console.error('  --manifest <file>  compare this hash manifest (default: scripts/generated-skills.manifest.json)')
+  console.error('  --json             print one machine-readable result object')
+  process.exit(code)
+}
+
+let rootArg: string | undefined
+let manifestArg: string | undefined
+let json = false
+const argv = process.argv.slice(2)
+for (let index = 0; index < argv.length; index += 1) {
+  const arg = argv[index]
+  if (arg === undefined) break
+  if (arg === '--json') {
+    json = true
+  } else if (arg === '--root') {
+    const value = argv[index + 1]
+    if (!value || value.startsWith('--')) usage('--root needs a directory')
+    rootArg = value
+    index += 1
+  } else if (arg.startsWith('--root=')) {
+    rootArg = arg.slice('--root='.length)
+  } else if (arg === '--manifest') {
+    const value = argv[index + 1]
+    if (!value || value.startsWith('--')) usage('--manifest needs a file')
+    manifestArg = value
+    index += 1
+  } else if (arg.startsWith('--manifest=')) {
+    manifestArg = arg.slice('--manifest='.length)
+  } else if (arg === '--help' || arg === '-h') {
+    usage(undefined, 0)
+  } else {
+    usage(`unknown option ${arg}`)
+  }
+}
+
+const root = resolve(rootArg ?? defaultRoot)
+const manifestPath = manifestArg === undefined
+  ? rootArg === undefined
+    ? defaultManifest
+    : null
+  : resolve(manifestArg)
+
+let manifest: GeneratedManifest | null = null
+if (manifestPath !== null) {
+  try {
+    manifest = parseManifest(await readFile(manifestPath, 'utf8'))
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    console.error(`verify-skills: cannot read manifest ${manifestPath}\n  ${reason}`)
+    process.exit(1)
+  }
+}
 
 let mod: any
 try {
@@ -83,7 +136,13 @@ const ctx = {
   }
 }
 
-plugin.apply(ctx)
+try {
+  plugin.apply(ctx, { skillsDir: root, bootstrap: false })
+} catch (error) {
+  const reason = error instanceof Error ? error.message : String(error)
+  console.error(`verify-skills: apply() failed for ${root}\n  ${reason}`)
+  process.exit(1)
+}
 if (!provider) {
   console.error('verify-skills: apply() did not register a skill provider')
   process.exit(1)
@@ -93,184 +152,48 @@ if (typeof provider.list !== 'function' || typeof provider.get !== 'function') {
   process.exit(1)
 }
 
-const raw = await provider.list({})
-const candidates: any[] = Array.isArray(raw)
-  ? raw
-  : Array.isArray(raw?.candidates)
-    ? raw.candidates
-    : []
-if (candidates.length === 0) fail('provider.list() returned no skills')
-
-/** Absolute-path comparison that respects Windows case-insensitivity. */
-const normalize = (value: string): string => (process.platform === 'win32' ? value.toLowerCase() : value)
-
-function relativeToSkills(absolute: string): string | null {
-  const root = resolve(skillsRoot)
-  const target = resolve(absolute)
-  if (normalize(target) !== normalize(root) && !normalize(target).startsWith(normalize(root) + sep)) return null
-  return toPosix(relative(root, target))
+let candidates: any[] = []
+try {
+  const raw = await provider.list({})
+  candidates = Array.isArray(raw)
+    ? raw
+    : Array.isArray(raw?.candidates)
+      ? raw.candidates
+      : []
+} catch (error) {
+  const reason = error instanceof Error ? error.message : String(error)
+  console.error(`verify-skills: provider.list() threw\n  ${reason}`)
+  process.exit(1)
 }
-
-const seen = new Set<string>()
-const providerLabels = new Set<string>()
-for (const candidate of candidates) {
-  const name = typeof candidate?.name === 'string' ? candidate.name : '(unnamed)'
-
-  if (typeof candidate?.name !== 'string' || !SKILL_NAME.test(candidate.name)) {
-    fail(`list() returned an invalid skill name: ${JSON.stringify(candidate?.name)}`)
-  } else if (seen.has(candidate.name)) {
-    fail(`duplicate skill name: ${candidate.name}`)
-  }
-
-  if (typeof candidate?.description !== 'string' || candidate.description.length === 0) {
-    fail(`${name}: empty description`)
-  }
-
-  if (typeof candidate?.provider !== 'string' || candidate.provider.length === 0) {
-    fail(`${name}: candidate.provider is not a non-empty string`)
-  } else {
-    providerLabels.add(candidate.provider)
-  }
-
-  if (typeof candidate?.rank !== 'number' || !Number.isFinite(candidate.rank)) {
-    fail(`${name}: candidate.rank is not a finite number`)
-  }
-
-  if (typeof candidate?.path !== 'string') {
-    fail(`${name}: candidate.path is not a string`)
-  } else {
-    const rel = relativeToSkills(candidate.path)
-    if (rel === null || !SKILL_FILE.test(rel)) {
-      fail(`${name}: candidate.path is not skills/<name>/SKILL.md: ${candidate.path}`)
-    } else {
-      const dirName = rel.slice(0, -'/SKILL.md'.length)
-      if (candidate.name !== dirName) fail(`${dirName}: frontmatter name "${candidate.name}" != directory name`)
-      seen.add(rel)
-    }
-  }
-
-  const definition = await provider.get(candidate, {})
-  if (!definition) {
-    fail(`${name}: provider.get() returned nothing`)
-  } else {
-    if (typeof definition.content !== 'string' || definition.content.trim().length === 0) {
-      fail(`${name}: empty body`)
-    }
-    if (definition.resourceBase?.kind !== 'directory') fail(`${name}: no directory resourceBase`)
-  }
-}
-
-const registeredName = typeof provider.name === 'string' ? provider.name : undefined
-if (providerLabels.size > 1) {
-  fail(`candidates disagree about their provider label: ${[...providerLabels].join(', ')}`)
-} else if (registeredName !== undefined) {
-  for (const label of providerLabels) {
-    if (label !== registeredName) {
-      fail(`candidate provider label "${label}" != registered provider name "${registeredName}"`)
-    }
-  }
-}
-
-// ---- 3 & 4: lint the files on disk -------------------------------------------
-
-const files = await walkFiles(skillsRoot)
-const allPaths = files.map((file) => toPosix(relative(skillsRoot, file)))
-const exists = async (path: string): Promise<boolean> => Boolean(await stat(path).catch(() => null))
-
-// ---- 5 & 6: size ceiling and shipped dev material ----------------------------
-
-for (const file of files) {
-  const rel = toPosix(relative(skillsRoot, file))
-  const name = basename(file)
-  if (DEV_FILES.test(name)) {
-    fail(`${rel}: skill-development material ships in the installed tree (upstream keeps it under tests/)`)
-  }
-  if (!SKILL_FILE.test(rel)) continue
-  const size = (await stat(file)).size
-  if (size >= SKILL_SIZE_LIMIT) {
-    fail(
-      `${rel} is ${size} bytes, at or over the ${SKILL_SIZE_LIMIT}-byte limit; ` +
-        'move content the skill only needs sometimes into its references/ directory'
-    )
-  }
-}
-
-/** Map every line inside a fence to an empty line so examples are not linted. */
-function blankFences(text: string): string {
-  let fenced = false
-  return text
-    .split('\n')
-    .map((line) => {
-      if (/^\s*(```|~~~)/.test(line)) {
-        fenced = !fenced
-        return ''
-      }
-      return fenced ? '' : line
-    })
-    .join('\n')
-}
-
-/**
- * Resolve a path a skill body mentions. Prose addresses files relative to the
- * file that mentions them, relative to the skill root, or by an unambiguous
- * name elsewhere in the tree (a skill explaining another skill's helper).
- */
-async function resolveRef(file: string, target: string): Promise<string | null> {
-  const skillRoot = resolve(dirname(file), '..')
-  for (const candidate of [resolve(dirname(file), target), resolve(skillRoot, target)]) {
-    if (await exists(candidate)) return candidate
-  }
-  if (/^(scripts|references)\//.test(target)) {
-    const found = allPaths.filter((path) => basename(path) === basename(target))
-    const first = found[0]
-    if (first !== undefined) return first
-  }
-  return null
-}
-
-for (const file of files) {
-  const rel = toPosix(relative(skillsRoot, file))
-  if (!/\.(md|markdown)$/i.test(rel)) continue
-  const text = blankFences(await readFile(file, 'utf8'))
-
-  // The mapping tables in references/ quote the upstream namespace on purpose.
-  const checkNamespace = !rel.startsWith('using-superpowers/references/')
-  for (const [index, line] of text.split('\n').entries()) {
-    if (checkNamespace && line.includes('superpowers:')) {
-      fail(`${rel}:${index + 1}: upstream namespace prefix survived: ${line.trim().slice(0, 80)}`)
-    }
-
-    for (const match of line.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) {
-      const target = match[1]
-      if (target === undefined) continue
-      if (/^[a-z]+:|^#|^mailto:/.test(target)) continue
-      if (!(await resolveRef(file, target))) fail(`${rel}:${index + 1}: link target does not ship: ${target}`)
-    }
-
-    for (const match of line.matchAll(/`((?:\.\.\/)*(?:scripts|references)\/[A-Za-z0-9._-]+)/g)) {
-      const target = match[1]
-      if (target === undefined) continue
-      if (ILLUSTRATIVE_PATHS.has(target)) continue
-      if (!(await resolveRef(file, target))) fail(`${rel}:${index + 1}: referenced path does not ship: ${target}`)
-    }
-  }
-}
-
-for (const file of files) {
-  const rel = toPosix(relative(skillsRoot, file))
-  if (!SKILL_FILE.test(rel)) continue
-  if (!seen.has(rel)) fail(`provider.list() did not return ${rel}`)
-}
-for (const rel of seen) {
-  if (!SKILL_FILE.test(rel)) fail(`provider.list() returned a path outside skills/<name>/SKILL.md: ${rel}`)
-}
-
-// ---- report ------------------------------------------------------------------
-if (problems.length > 0) {
-  console.error(`verify-skills: ${problems.length} problem(s)\n`)
-  for (const problem of problems) console.error(`  - ${problem}`)
+if (candidates.length === 0) {
+  console.error('verify-skills: provider.list() returned no skills')
   process.exit(1)
 }
 
-console.log(`verify-skills: OK - ${candidates.length} skills registered, ${files.length} files checked`)
-for (const name of [...seen].sort()) console.log(`  ${name.slice(0, -'/SKILL.md'.length)}`)
+const result = await collectVerificationProblems({
+  root,
+  candidates,
+  get: async (candidate: any) => await provider.get(candidate, {}),
+  registeredProviderName: typeof provider.name === 'string' ? provider.name : undefined,
+  manifest
+})
+
+if (json) {
+  process.stdout.write(`${JSON.stringify({
+    ok: result.problems.length === 0,
+    problems: result.problems,
+    candidates: result.candidates,
+    files: result.files,
+    skillCount: result.skills.length,
+    skills: result.skills,
+    manifest: manifestPath
+  }, null, 2)}\n`)
+} else if (result.problems.length > 0) {
+  console.error(`verify-skills: ${result.problems.length} problem(s)\n`)
+  for (const problem of result.problems) console.error(`  - ${problem}`)
+} else {
+  console.log(`verify-skills: OK - ${result.candidates} skills registered, ${result.files} files checked`)
+  for (const name of result.skills) console.log(`  ${name.slice(0, -'/SKILL.md'.length)}`)
+}
+
+if (result.problems.length > 0) process.exit(1)

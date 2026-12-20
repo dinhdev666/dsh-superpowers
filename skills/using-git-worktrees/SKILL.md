@@ -68,11 +68,11 @@ Honor any existing declared preference without asking. If the user declines cons
 
 ### 1a. Native Worktree Tools (preferred)
 
-The user has asked for an isolated workspace (Step 0 consent). Do you already have a way to create a worktree? It might be a tool with a name like `EnterWorktree` or `create_worktree`, a `/worktree` command, or a `--worktree` flag. If you do, use it (passing `<START_HEAD>` if the tool accepts a base ref or revision), then verify the base commit before Step 2.
+The user has asked for an isolated workspace (Step 0 consent). On DSH, check whether the profile mounts `enter_worktree`. If it does, call `enter_worktree({ name: "<branch>", from: "<START_HEAD>" })` instead of `git worktree add`. DSH creates the worktree under `.agents/worktrees/` in the source repository and moves this session's cwd into it, so verify the base commit before Step 2. If the profile does not mount `enter_worktree`, continue to Step 1b. Ignore worktree commands or flags from other harnesses: they do not move this DSH session.
 
 Native tools handle directory placement and branch creation; DSH's `enter_worktree` leaves cleanup explicit, and `exit_worktree` only returns to the source checkout. Using `git worktree add` when you have a native tool creates phantom state your harness can't see or manage.
 
-**Work in the new worktree.** Some tools move your session into it (`EnterWorktree` does); others (`create_worktree`) leave you in your current checkout and return the new path. Run the base check below, Step 2, Step 3, and all of the work in that new worktree path, not in the checkout you started from.
+**Work in the new worktree.** DSH's `enter_worktree` moves this session's cwd into the new worktree; `exit_worktree()` returns to the source checkout and leaves the worktree and branch in place. Run the base check below, Step 2, Step 3, and all of the work in that new worktree path, not in the checkout you started from. Because DSH shell calls are stateless, pass `workdir` or use `git -C <path>` on later calls instead of relying on `cd`.
 
 **Verify the base commit before Step 2.** Skip this check if `<START_HEAD>` is `unborn`. A native tool may start the new worktree from the remote default branch instead of `<START_HEAD>`, leaving behind unpushed local commits such as a just-written plan. Run this in the new worktree:
 

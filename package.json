@@ -31,12 +31,15 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.check.json",
+    "lib:freshness": "node scripts/check-lib-freshness.ts",
     "test": "node --test \"test/**/*.test.ts\"",
     "verify": "node scripts/verify-skills.ts",
+    "validate-skills": "node scripts/validate-skills.ts",
     "compat": "node scripts/check-dsh-compat.ts",
+    "upstream:status": "node scripts/sync-from-upstream.ts --check-upstream",
     "invariants": "node scripts/sync-from-upstream.ts --check",
     "sync": "node scripts/sync-from-upstream.ts",
-    "check": "pnpm run typecheck && pnpm run build && pnpm run test && pnpm run verify && pnpm run invariants && pnpm run compat"
+    "check": "pnpm run typecheck && pnpm run lib:freshness && pnpm run build && pnpm run test && pnpm run verify && pnpm run invariants && pnpm run compat"
   },
   "engines": {
     "dsh": "^0.3.0-rc.2"
@@ -47,6 +50,14 @@
   },
   "author": "Phạm Văn Định",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dinhdev666/dsh-superpowers.git"
+  },
+  "homepage": "https://github.com/dinhdev666/dsh-superpowers#readme",
+  "bugs": {
+    "url": "https://github.com/dinhdev666/dsh-superpowers/issues"
+  },
   "keywords": [
     "deepseek-harness",
     "deepseek",

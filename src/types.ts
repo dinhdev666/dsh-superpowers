@@ -2,11 +2,12 @@
  * Structural contract for the part of the DeepSeek Harness skill registry that
  * this plugin implements.
  *
- * Transcribed from the `@deepseek-ai/dsh-skill` 0.3.0-rc.2 declarations so this
- * package keeps zero dependencies: the SDK ships inside the harness archive and
- * is not resolvable from a normal `node` process, so a structural copy is the
- * only way to get compile-time checking without a `peerDependency` that would
- * put the plugin behind the harness compatibility gate.
+ * Transcribed from the `@deepseek-ai/dsh-skill` 0.3.0-rc.2 declarations and
+ * revalidated against the installed 0.3.0-rc.4 SDK so this package keeps zero
+ * dependencies: the SDK ships inside the harness archive and is not resolvable
+ * from a normal `node` process, so a structural copy is the only way to get
+ * compile-time checking without a `peerDependency` that would put the plugin
+ * behind the harness compatibility gate.
  *
  * @module dsh-superpowers/types
  */
@@ -191,4 +192,14 @@ export interface PluginContext {
     services: readonly string[],
     callback: (context: PluginContext) => void,
   ) => unknown
+  /**
+   * Cordis reflection read that does not require injection. Used to probe
+   * whether the optional `systemPrompt` service is already provided.
+   */
+  readonly get?: (name: string) => unknown
+  /**
+   * Cordis effect helper used to clear the bounded prompt-readiness timer when
+   * the plugin scope is disposed. Optional for structural test contexts.
+   */
+  readonly effect?: (execute: () => void | (() => void)) => unknown
 }

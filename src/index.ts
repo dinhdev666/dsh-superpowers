@@ -16,11 +16,13 @@ import { fileURLToPath } from 'node:url'
 
 import {
   BOOTSTRAP_ORDER,
+  BOOTSTRAP_SKILL,
   BOOTSTRAP_SECTION_NAME,
   createBootstrapText,
 } from './bootstrap.ts'
 import { LOG_PREFIX, PLUGIN_NAME } from './constants.ts'
-import { createSkillProvider } from './provider.ts'
+import { isSkillName } from './frontmatter.ts'
+import { createSkillProvider, isSkillEnabled } from './provider.ts'
 import { PACKAGED_SKILL_RANK, type HostLogger, type PluginContext } from './types.ts'
 
 /** The plugin row id and the provider name it registers. */
@@ -28,6 +30,20 @@ export const name = PLUGIN_NAME
 
 /** The registry services this plugin consumes. */
 export const inject = ['skills'] as const
+
+/** Grace period before a missing optional prompt service is reported. */
+export const PROMPT_READINESS_TIMEOUT_MS = 50
+
+/**
+ * Injectable scheduling hooks for the bounded optional-service readiness check.
+ * Cordis calls `apply(ctx, config)` with the defaults; tests can supply a manual
+ * scheduler to open and close the readiness window deterministically.
+ */
+export interface PluginRuntime {
+  readonly readinessTimeoutMs?: number | undefined
+  readonly setTimeout?: (callback: () => void, milliseconds: number) => unknown
+  readonly clearTimeout?: (handle: unknown) => void
+}
 
 /** Options the bundle row may carry. */
 export interface Config {
@@ -39,7 +55,20 @@ export interface Config {
    * discoverable through the catalog only.
    */
   bootstrap?: boolean
+  /**
+   * Watch a mutable `skillsDir` recursively. Defaults to `false`; when true a
+   * debounced change invalidates the catalog and the bootstrap cache so new or
+   * edited skills appear without reloading the profile.
+   */
+  watch?: boolean
+  /** When present, only these kebab-case skill names are registered. */
+  enabledSkills?: readonly string[]
+  /** Kebab-case skill names to exclude; a name on both lists is disabled. */
+  disabledSkills?: readonly string[]
 }
+
+/** The config keys the row understands; everything else is a typo. */
+const KNOWN_KEYS = new Set(['skillsDir', 'bootstrap', 'watch', 'enabledSkills', 'disabledSkills'])
 
 /** A compile-time-free Standard Schema result, the shape DSH validates rows with. */
 interface ConfigIssue {
@@ -78,12 +107,17 @@ export const Config: ConfigSchema = {
  * @returns normalized options or the issues DSH should report.
  */
 function validateConfig(value: unknown): ConfigValidation {
-  if (value === undefined || value === null) return { value: {} }
-  if (typeof value !== 'object' || Array.isArray(value)) {
+  if (value === undefined) return { value: {} }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return { issues: [{ message: 'config must be an object', path: [] }] }
   }
   const record = value as Record<string, unknown>
   const issues: ConfigIssue[] = []
+  for (const key of Object.keys(record).sort()) {
+    if (!KNOWN_KEYS.has(key)) {
+      issues.push({ message: `unknown config key "${key}"`, path: [key] })
+    }
+  }
   let skillsDir: string | undefined
   if (record.skillsDir !== undefined) {
     if (typeof record.skillsDir !== 'string' || record.skillsDir.trim().length === 0) {
@@ -105,13 +139,64 @@ function validateConfig(value: unknown): ConfigValidation {
       bootstrap = record.bootstrap
     }
   }
+  let watch: boolean | undefined
+  if (record.watch !== undefined) {
+    if (typeof record.watch !== 'boolean') {
+      issues.push({ message: 'watch must be a boolean', path: ['watch'] })
+    } else {
+      watch = record.watch
+    }
+  }
+  const enabledSkills = validateSkillNames(record.enabledSkills, 'enabledSkills', issues)
+  const disabledSkills = validateSkillNames(record.disabledSkills, 'disabledSkills', issues)
   if (issues.length > 0) return { issues }
   return {
     value: {
       ...(skillsDir === undefined ? {} : { skillsDir }),
       ...(bootstrap === undefined ? {} : { bootstrap }),
+      ...(watch === undefined ? {} : { watch }),
+      ...(enabledSkills === undefined ? {} : { enabledSkills }),
+      ...(disabledSkills === undefined ? {} : { disabledSkills }),
     },
   }
+}
+
+/** Validate one optional array of kebab-case skill names. */
+function validateSkillNames(
+  value: unknown,
+  key: 'enabledSkills' | 'disabledSkills',
+  issues: ConfigIssue[],
+): readonly string[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value)) {
+    issues.push({ message: `${key} must be an array of kebab-case skill names`, path: [key] })
+    return undefined
+  }
+  const names: string[] = []
+  const seen = new Set<string>()
+  let failed = false
+  for (let index = 0; index < value.length; index += 1) {
+    const name: unknown = value[index]
+    if (typeof name !== 'string' || !isSkillName(name)) {
+      issues.push({
+        message: `${key} entries must be kebab-case skill names`,
+        path: [key, index],
+      })
+      failed = true
+      continue
+    }
+    if (seen.has(name)) {
+      issues.push({
+        message: `${key} contains duplicate skill name "${name}"`,
+        path: [key, index],
+      })
+      failed = true
+      continue
+    }
+    seen.add(name)
+    names.push(name)
+  }
+  return failed ? undefined : names
 }
 
 /** Warn that the optional system-prompt service could not carry the bootstrap. */
@@ -128,7 +213,7 @@ function warnBootstrapUnavailable(logger: HostLogger | undefined): void {
  * @param ctx - harness context that carries the skill registry.
  * @param config - optional row config with a skill-directory override.
  */
-export function apply(ctx: PluginContext, config: Config = {}): void {
+export function apply(ctx: PluginContext, config: Config = {}, runtime: PluginRuntime = {}): void {
   const validated = validateConfig(config)
   if (validated.issues !== undefined) {
     throw new TypeError(
@@ -137,27 +222,38 @@ export function apply(ctx: PluginContext, config: Config = {}): void {
   }
   const options = validated.value ?? {}
   const root = options.skillsDir ?? packagedSkillsDir(import.meta.url)
-  ctx.skills.registerProvider(() => createSkillProvider({
+  const bootstrapText =
+    options.bootstrap === false || !isSkillEnabled(BOOTSTRAP_SKILL, options)
+      ? undefined
+      : createBootstrapText({
+          root,
+          ...(ctx.logger === undefined ? {} : { logger: ctx.logger }),
+        })
+  ctx.skills.registerProvider(control => createSkillProvider({
     root,
     name,
     rank: PACKAGED_SKILL_RANK,
     ...(ctx.logger === undefined ? {} : { logger: ctx.logger }),
+    watch: options.watch === true,
+    control,
+    ...(options.enabledSkills === undefined ? {} : { enabledSkills: options.enabledSkills }),
+    ...(options.disabledSkills === undefined ? {} : { disabledSkills: options.disabledSkills }),
+    ...(bootstrapText === undefined ? {} : { onInvalidate: () => bootstrapText.invalidate() }),
   }))
-  if (options.bootstrap === false) return
+  if (bootstrapText === undefined) return
 
+  let registered = false
   const registerBootstrap = (scoped: PluginContext): void => {
     const systemPrompt = scoped.systemPrompt
     if (systemPrompt === undefined) {
       warnBootstrapUnavailable(scoped.logger)
       return
     }
+    registered = true
     systemPrompt.section({
       name: BOOTSTRAP_SECTION_NAME,
       order: BOOTSTRAP_ORDER,
-      text: createBootstrapText({
-        root,
-        ...(scoped.logger === undefined ? {} : { logger: scoped.logger }),
-      }),
+      text: bootstrapText,
       // The bootstrap body is literal text; `{{...}}` in a skill must never be
       // treated as a prompt-variable reference.
       interpolate: false,
@@ -169,10 +265,60 @@ export function apply(ctx: PluginContext, config: Config = {}): void {
   // available and owns its disposal with this plugin's scope.
   if (ctx.inject !== undefined) {
     ctx.inject(['systemPrompt'], registerBootstrap)
+    if (!registered && !hasOptionalService(ctx, 'systemPrompt')) {
+      scheduleBootstrapReadinessCheck(ctx, () => registered, runtime)
+    }
   } else if (ctx.systemPrompt !== undefined) {
     registerBootstrap(ctx)
   } else {
     warnBootstrapUnavailable(ctx.logger)
+  }
+}
+
+/** Probe an optional Cordis service without making it a required injection. */
+function hasOptionalService(ctx: PluginContext, name: string): boolean {
+  if (ctx.get === undefined) return false
+  try {
+    return ctx.get(name) !== undefined
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Cordis 4.2.1 nested injection keeps a callback pending forever when an
+ * optional service never arrives: `ctx.inject` only accepts required services
+ * and exposes no optional or absence hook. The bounded readiness check is
+ * therefore a heuristic, not a lifecycle guarantee. A provider that arrives
+ * after the window registers normally but may already have produced one
+ * warning; an already-provided service is detected through `ctx.get` and never
+ * starts a timer. The window is injectable for deterministic tests.
+ */
+function scheduleBootstrapReadinessCheck(
+  ctx: PluginContext,
+  isRegistered: () => boolean,
+  runtime: PluginRuntime,
+): void {
+  const timeout = runtime.readinessTimeoutMs ?? PROMPT_READINESS_TIMEOUT_MS
+  const check = (): void => {
+    if (!isRegistered()) warnBootstrapUnavailable(ctx.logger)
+  }
+  const timer = runtime.setTimeout === undefined
+    ? setTimeout(check, timeout)
+    : runtime.setTimeout(check, timeout)
+  if (typeof timer === 'object' && timer !== null && 'unref' in timer) {
+    const unref = (timer as { unref?: () => void }).unref
+    if (typeof unref === 'function') unref.call(timer)
+  }
+  const cancel = (): void => {
+    if (runtime.clearTimeout === undefined) clearTimeout(timer as ReturnType<typeof setTimeout>)
+    else runtime.clearTimeout(timer)
+  }
+  if (ctx.effect === undefined) return
+  try {
+    ctx.effect(() => cancel)
+  } catch {
+    cancel()
   }
 }
 
