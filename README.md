@@ -52,7 +52,7 @@ skills and capabilities; the shared skill text it derives from
 
 | Task | Requirement |
 | --- | --- |
-| Running the bundle | DSH `^0.3.0-rc.2`, declared as `engines.dsh` (compatibility checked on rc.2 and rc.4) |
+| Running the bundle | DSH `^0.4.0-alpha.1`, declared as `engines.dsh` (compatibility checked on 0.4.0-alpha.1) |
 | Building, testing, packaging | Node 24 or newer (verified on 24.22.3 and 26.5.0) and pnpm 12, the version pinned as `packageManager` |
 
 ## Install
@@ -78,8 +78,8 @@ profile restart.
 ### From a tarball
 
 ```sh
-pnpm pack                                    # produces dsh-superpowers-7.1.0.tgz
-dsh plugin --profile desktop add /path/to/dsh-superpowers-7.1.0.tgz
+pnpm pack                                    # produces dsh-superpowers-7.1.1.tgz
+dsh plugin --profile desktop add /path/to/dsh-superpowers-7.1.1.tgz
 ```
 
 ### From a Git source
@@ -230,7 +230,7 @@ plugin, so these files are part of the deliverable:
   `de`, `en`, `es`, `fr`, `ja`, `pt`, `ru`, `zh` - plus `vi` for Vietnamese.
   The harness resolves a locale through the chain of prefixes of the display
   language and then English, so `zh-CN` reads `locale/zh.json` and `pt-BR` reads
-  `locale/pt.json`. `vi` is beyond the languages DSH 0.3.0-rc.2 offers in its
+  `locale/pt.json`. `vi` is beyond the languages DSH 0.4.0-alpha.1 offers in its
   UI, so it applies only when the display language resolves to `vi`.
 - `docs/DETAIL.<language>.md` is the detail document its locale's `meta.detail`
   names (`docs/DETAIL.md` for English). Each is exactly one feature-image line
@@ -337,14 +337,16 @@ outright regardless of rank.
 
 ## Compatibility
 
-- The plugin declares `engines.dsh` `^0.3.0-rc.2`. It has been checked against
-  DSH **0.3.0-rc.2** and **0.3.0-rc.4**; the compatibility script verifies the
-  installed SDK rather than assuming the range is sufficient.
+- The plugin declares `engines.dsh` `^0.4.0-alpha.1`. It has been checked
+  against DSH **0.4.0-alpha.1**; the compatibility script verifies the installed
+  SDK contracts and that the declared range accepts the installed DSH version,
+  rather than assuming the range is sufficient.
 - The bundle declares `engines.dsh` and no peer dependencies, so the harness
   plugin compatibility gate checks that one range and nothing else: a DSH
   release outside it skips the whole bundle. Nothing version-checks the
   skill-provider and system-prompt interfaces the plugin uses at run time, so
-  re-run the compatibility check after a DSH upgrade:
+  re-run the compatibility check after a DSH upgrade. It also fails when
+  `engines.dsh` does not accept the installed DSH version:
 
   ```sh
   pnpm run compat

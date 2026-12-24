@@ -48,7 +48,7 @@ rather than followed or copied.
 - The other kind of override adapts upstream text to DSH:
   `port/overrides/using-superpowers/references/dsh-tools.md`, which:
   - maps upstream's tool names to DSH's (`pwsh`, `subagent`, `subagent_fork`,
-    `workflow`, `goal`, and so on);
+    `goal`, and so on);
   - records how this bundle delivers the upstream session bootstrap (the
     `superpowers:bootstrap` system-prompt section);
   - warns that a `bash` on `PATH` on Windows may be the WSL stub rather than
@@ -117,7 +117,7 @@ The tree at the time of writing:
 | --- | --- |
 | Skill directories | 15 upstream, 0 first-party |
 | Files | 75 |
-| Total bytes | 476,100 |
+| Total bytes | 476,140 |
 | Synced upstream | v7.1.0 + `dev` 2c6a1a3 |
 | Adaptations | 68 of 68 (62 rewritten from upstream text, 6 upstream had already adopted) |
 

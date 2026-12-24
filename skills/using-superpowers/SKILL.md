@@ -55,7 +55,7 @@ This package is the DeepSeek Harness home of these skills. Its platform
 reference is
 `references/dsh-tools.md`: the Claude-Code → DSH tool mapping plus the
 DSH-specific mechanisms these skills rely on (`skill`, `subagent` /
-`subagent_fork`, `workflow`, `goal`, and the Windows `pwsh` notes).
+`subagent_fork`, `goal`, and the Windows `pwsh` notes).
 
 ## Invoking skills on DSH
 

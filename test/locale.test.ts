@@ -8,7 +8,7 @@ import { REGION_PROBES, deriveDisplayDocuments } from '../scripts/check-dsh-comp
 import { packageRoot } from './helpers.ts'
 
 /**
- * The display languages DSH 0.3.0-rc.2 offers (`dsh-timeline/src/policy.ts`
+ * The display languages DSH 0.4.0-alpha.1 offers (`dsh-timeline/src/policy.ts`
  * `outputLanguages`), plus Vietnamese, which this bundle ships on request. This
  * is the expected language policy; the shipped set and every detail-document
  * mapping are derived from `locale/*.json` and shared with the compatibility

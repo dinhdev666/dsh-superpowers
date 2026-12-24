@@ -46,12 +46,16 @@
  *      `Config` export must be a version-1 Standard Schema. The static half
  *      reads `@deepseek-ai/dsh-system-prompt`, a sibling package whose absence
  *      is only a note.
+ *   7. Requirement: when the installation carries `@deepseek-ai/dsh`, the
+ *      manifest's `engines.dsh` range must accept that exact version, including
+ *      prerelease tags. A stale range is the same incompatibility the runtime
+ *      compatibility gate refuses, even when every SDK contract still matches.
  *
  * The structural expectations below were verified against
- * `@deepseek-ai/dsh-skill` 0.3.0-rc.4 and `@deepseek-ai/dsh-system-prompt`
- * 0.3.0-rc.4, the SDK releases installed with the desktop harness this package
- * targets. A newer SDK is still checked against the declared contracts rather
- * than rejected by version number alone.
+ * `@deepseek-ai/dsh-skill` 0.4.0-alpha.1 and
+ * `@deepseek-ai/dsh-system-prompt` 0.4.0-alpha.1, the SDK releases installed
+ * with the desktop harness this package targets. A newer SDK is still checked
+ * against the declared contracts rather than rejected by version number alone.
  *
  * Exits non-zero when any check fails, so a DSH upgrade can be re-verified with
  * one command.
@@ -64,6 +68,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { engineRequirementProblems } from './lib/semver-range.ts'
 import { packageRoot } from './lib/skill-tree.ts'
 
 /** The rank the installed SDK must keep giving packaged providers. */
@@ -80,8 +85,8 @@ const BOOTSTRAP_MARKER = 'You have superpowers'
 
 /** The SDK releases the structural expectations in this module were verified against. */
 export const VERIFIED_SDK_VERSIONS = {
-  skill: '0.3.0-rc.4',
-  systemPrompt: '0.3.0-rc.4',
+  skill: '0.4.0-alpha.1',
+  systemPrompt: '0.4.0-alpha.1',
 } as const
 
 /** A region-tagged display language and the shipped locale that serves it. */
@@ -714,6 +719,27 @@ async function main(): Promise<void> {
     const cordisManifest = JSON.parse(await readFile(located.cordisManifestPath, 'utf8'))
     console.log(`dsh SDK      : @deepseek-ai/dsh-skill ${skillManifest.version} + cordis ${cordisManifest.version}`)
     console.log(`               ${located.skillDir}  (from ${located.label})`)
+
+    // ---- 7. requirement: the installed DSH must accept engines.dsh ----------
+    const cliManifestPath = join(located.root, '@deepseek-ai', 'dsh', 'package.json')
+    let installedDshVersion: string | undefined
+    if (existsSync(cliManifestPath)) {
+      const cliManifest = JSON.parse(await readFile(cliManifestPath, 'utf8'))
+      if (cliManifest.name === '@deepseek-ai/dsh' && typeof cliManifest.version === 'string') {
+        installedDshVersion = cliManifest.version
+      }
+    }
+    if (installedDshVersion === undefined) {
+      note(`@deepseek-ai/dsh is not installed beside the SDK, so engines.dsh was not checked against a runtime version`)
+    } else {
+      const pluginManifest = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'))
+      const requirement = engineRequirementProblems(pluginManifest.engines?.dsh, installedDshVersion)
+      if (requirement.length > 0) {
+        for (const problem of requirement) fail(problem)
+      } else {
+        console.log(`engines.dsh  : ${pluginManifest.engines.dsh} accepts installed DSH ${installedDshVersion}`)
+      }
+    }
 
     /** Resolve a package's ESM entry the way Node does: exports["."] then main. */
     const packageEntry = (dir: string, manifest: any): string | null => {
