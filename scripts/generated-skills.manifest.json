@@ -66,8 +66,8 @@
     "test-driven-development/SKILL.md": "3b81a6e1007c96f5155dfc29ebf261e5b3cbeaf065a9899922b3a7457d08dc81",
     "test-driven-development/writing-good-tests.md": "d041f4a65ac5e8ccfb26834bddef32c0443c12482a36af8214123be46e39341a",
     "using-git-worktrees/SKILL.md": "7bc954ccbae1996c00f94d04621f442c0a69ccc64ce56d3cd6171f89824eeb6b",
-    "using-superpowers/SKILL.md": "bcc462eee695412e1e825c3a55b47b8f4fe00d93abdcf8500afdaabb773280f8",
-    "using-superpowers/references/dsh-tools.md": "c2ce8454ca705d738a2aed0aa78f6232f74fdc8c53dc2ffb34e7ed460b95eeb2",
+    "using-superpowers/SKILL.md": "40985a454070ed4c8432ed25bc1466f6db02b87568fb5b3b446c76334178eb48",
+    "using-superpowers/references/dsh-tools.md": "960140aff5d068e8f16b5bba494f00e4f38a6cfe28e81d1e2841d343a68f1e35",
     "verification-before-completion/SKILL.md": "264a446d2c6ea6e794bc2be36aac16b4bd2a5e465cfe1b2950c8e47635535c6f",
     "writing-plans/SKILL.md": "df741065f95bae888eb10950d3927a9b38ff159971c57dadb85f3cd57fbabde3",
     "writing-skills/SKILL.md": "4030246ce79e49f714c76f77ec19bf2698d0716768a04e29ac12b056639e428c",
@@ -82,6 +82,6 @@
     "writing-skills/render-graphs.js": "7e5592ceb3182a8b79b751d719550a8a6f0216270e9cc3ca0a80426e52d94454"
   },
   "overrides": {
-    "using-superpowers/references/dsh-tools.md": "c2ce8454ca705d738a2aed0aa78f6232f74fdc8c53dc2ffb34e7ed460b95eeb2"
+    "using-superpowers/references/dsh-tools.md": "960140aff5d068e8f16b5bba494f00e4f38a6cfe28e81d1e2841d343a68f1e35"
   }
 }

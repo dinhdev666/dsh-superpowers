@@ -14,6 +14,7 @@ import {
   standardSchemaProblems,
   waitForCondition,
 } from '../scripts/check-dsh-compat.ts'
+import { engineRequirementProblems, semverSatisfies } from '../scripts/lib/semver-range.ts'
 
 import { packageRoot } from './helpers.ts'
 
@@ -189,6 +190,39 @@ describe('bounded readiness polling', () => {
   })
 })
 
+describe('DSH engine requirement', () => {
+  it('accepts the target prerelease and later 0.4 releases', () => {
+    for (const version of ['0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-beta.1', '0.4.0', '0.4.7']) {
+      assert.equal(semverSatisfies(version, '^0.4.0-alpha.1'), true, version)
+    }
+  })
+
+  it('rejects older releases, the next minor, and unrelated prerelease tuples', () => {
+    for (const version of ['0.3.0-rc.4', '0.3.9', '0.5.0-alpha.1', '0.5.0', '0.4.1-alpha.1']) {
+      assert.equal(semverSatisfies(version, '^0.4.0-alpha.1'), false, version)
+    }
+  })
+
+  it('supports exact, tilde, comparator, and union ranges', () => {
+    assert.equal(semverSatisfies('0.4.0-alpha.1', '0.4.0-alpha.1'), true)
+    assert.equal(semverSatisfies('0.4.0-beta.2', '~0.4.0-alpha.1'), true)
+    assert.equal(semverSatisfies('0.4.9', '>=0.4.0-alpha.1 <0.5.0'), true)
+    assert.equal(semverSatisfies('0.3.9', '^0.3.0-rc.2 || ^0.4.0-alpha.1'), true)
+    assert.equal(semverSatisfies('0.4.1-alpha.1', '^0.3.0-rc.2 || ^0.4.0-alpha.1'), false)
+  })
+
+  it('reports stale, missing, and malformed engines.dsh declarations', () => {
+    const stale = engineRequirementProblems('^0.3.0-rc.2', '0.4.0-alpha.1')
+    assert.equal(stale.length, 1)
+    assert.match(stale[0] ?? '', /installed DSH 0\.4\.0-alpha\.1 does not satisfy engines\.dsh \^0\.3\.0-rc\.2/)
+    assert.deepEqual(engineRequirementProblems('^0.4.0-alpha.1', '0.4.0-alpha.1'), [])
+    assert.match(engineRequirementProblems(undefined, '0.4.0-alpha.1').join('\n'), /non-empty SemVer range/)
+    assert.match(engineRequirementProblems('workspace:*', '0.4.0-alpha.1').join('\n'), /not a supported SemVer range/)
+    assert.equal(semverSatisfies('0.4.0-alpha..1', '^0.4.0-alpha.1'), false)
+    assert.equal(semverSatisfies('0.4.0', '>=0.4.0 <0.5.0 ||'), false)
+  })
+})
+
 describe('Standard Schema contract', () => {
   const valid = {
     '~standard': {
@@ -310,8 +344,8 @@ describe('static SDK declaration contracts', () => {
   })
 
   it('records the verified SDK versions and uses pnpm in its guidance', async () => {
-    assert.equal(VERIFIED_SDK_VERSIONS.skill, '0.3.0-rc.4')
-    assert.equal(VERIFIED_SDK_VERSIONS.systemPrompt, '0.3.0-rc.4')
+    assert.equal(VERIFIED_SDK_VERSIONS.skill, '0.4.0-alpha.1')
+    assert.equal(VERIFIED_SDK_VERSIONS.systemPrompt, '0.4.0-alpha.1')
     const source = await readFile(join(packageRoot, 'scripts', 'check-dsh-compat.ts'), 'utf8')
     assert.doesNotMatch(source, /\bnpm run build/)
     assert.match(source, /run pnpm run build first/)

@@ -12,6 +12,7 @@ describe('DSH skill adaptations', () => {
   it('keeps the upstream subagent stop gate for explicit worker loads', async () => {
     const text = await readSkill('using-superpowers/SKILL.md')
     assert.match(text, /<SUBAGENT-STOP>[\s\S]*ignore this skill[\s\S]*<\/SUBAGENT-STOP>/)
+    assert.doesNotMatch(text, /`workflow`|`ralph`/)
   })
 
   it('maps model, worktree, delete, todo, and instruction behavior accurately', async () => {
@@ -27,6 +28,8 @@ describe('DSH skill adaptations', () => {
     assert.doesNotMatch(text, /node "<skill-dir>\/render-graphs\.js" "<skill-dir>"/)
     assert.doesNotMatch(text, /There is no `CLAUDE\.md` auto-loading/)
     assert.doesNotMatch(text, /DSH has no shell hooks/)
+    assert.doesNotMatch(text, /`workflow`|`ralph`/)
+    assert.match(text, /`subagent` \/ `subagent_fork`: fan independent work out/)
   })
 
   it('starts the visual companion through its real launcher', async () => {

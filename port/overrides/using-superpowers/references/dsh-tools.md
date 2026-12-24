@@ -113,8 +113,9 @@ the skill names (`code-reviewer.md`, `implementer-prompt.md`, ...).
 
 - `goal` tools (`create_goal`, `get_goal`, `update_goal`): persisted
   same-session completion objectives with automatic continuation rounds.
-- `workflow`: fan work out across many subagents with phases and structured
-  results - the DSH-native way to run `dispatching-parallel-agents` at scale.
+- `subagent` / `subagent_fork`: fan independent work out across many agents,
+  following `dispatching-parallel-agents`. DSH has no separate orchestration
+  tool; dispatch each unit with the subagent tools.
 - `schedule_*`: durable reminders that re-deliver a prompt into this session.
 - `skill`: loads a skill's full instructions (see above).
 - `timeline_*` and `team_task_*`: optional session/tree planning and shared
