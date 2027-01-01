@@ -89,6 +89,16 @@ describe('content-based file detection', () => {
   })
 })
 
+describe('sync CLI argument validation', () => {
+  it('rejects empty equals-form values for path options', () => {
+    for (const option of ['--out=', '--manifest=', '--overrides=', '--package=']) {
+      const result = runTool(syncScript, [option])
+      assert.equal(result.status, 2, `${option}: ${result.stderr}`)
+      assert.match(result.stderr, /needs a value/)
+    }
+  })
+})
+
 describe('sync transforms and atomic destination handling', () => {
   it('processes every UTF-8 file by content and copies true binary bytes unchanged', async () => {
     const upstream = await makeUpstreamFixture()
