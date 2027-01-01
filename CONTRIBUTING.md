@@ -15,7 +15,7 @@ this project uses.
 pnpm install           # install devDependencies (TypeScript and Node types)
 pnpm run build         # tsc -p tsconfig.json -> lib/
 pnpm run typecheck     # tsc -p tsconfig.check.json: src, scripts, test, no emit
-pnpm run lib:freshness # compare a temp tsc build byte-for-byte with committed lib/
+pnpm run lib:freshness # compare a temp tsc build byte-for-byte with committed lib/ (add --json for JSON output)
 pnpm run test          # node --test "test/**/*.test.ts"
 pnpm run verify        # skill tree: frontmatter, names, references, size ceiling,
                        # provider paths on disk, and generated manifest drift

@@ -205,7 +205,7 @@ it works](#how-it-works) has the mechanism.
 
 ### Row configuration
 
-The `dsh-superpowers` row accepts five options. Unknown keys, wrong types,
+The `dsh-superpowers` row accepts six options. Unknown keys, wrong types,
 relative `skillsDir` values, and malformed skill-name arrays are rejected before
 the plugin activates:
 
@@ -216,6 +216,7 @@ the plugin activates:
 | `watch` | `false` | Boolean; when `true`, watch the root recursively with `fs.watch`, coalesce a burst of events for 100 ms, clear the provider and bootstrap caches, and ask the registry to invalidate the catalog. Stops when the provider is disposed or its signal aborts |
 | `enabledSkills` | unset (all) | Array of unique kebab-case skill names; when present, only these names are registered |
 | `disabledSkills` | unset | Array of unique kebab-case names; applied after the allowlist, and a name on both lists is disabled |
+| `providerName` | `dsh-superpowers` | Non-empty provider label shown in the catalog; set it when two rows with different roots must be distinguishable |
 
 The packaged tree is static, so leave `watch` off for it; that is the default.
 Watching is for a mutable `skillsDir`: one debounced invalidation exposes new
@@ -529,7 +530,7 @@ conventions, and for how a change reaches `main`.
 pnpm install           # devDependencies: TypeScript and Node types
 pnpm run build         # tsc -p tsconfig.json -> lib/
 pnpm run typecheck     # tsc -p tsconfig.check.json: src, scripts, test, no emit
-pnpm run lib:freshness # compile src/ to a temp dir; compare byte-for-byte with lib/
+pnpm run lib:freshness # compile src/ to a temp dir; compare byte-for-byte with lib/ (--json for a machine-readable report)
 pnpm run test          # node --test "test/**/*.test.ts"
 pnpm run verify        # skill tree: frontmatter, references, names,
                        # the 20,000-byte SKILL.md ceiling, provider paths on
@@ -552,7 +553,9 @@ name that is not a pnpm built-in.
 point a profile loads. Edit `src/*.ts`, run `pnpm run build`, and commit both.
 `pnpm run lib:freshness` compiles `src/` into a temporary directory and compares
 the result byte for byte with the committed `lib/`, so a source-only change
-fails even before `build` rewrites the working copy.
+fails even before `build` rewrites the working copy. Add `--json` (for example
+`node scripts/check-lib-freshness.ts --json`) to print `ok`, `root`, `missing`,
+`changed`, `extra`, `compilerOutput` or `error` as one JSON object.
 `scripts/` holds the sync, verification, and compatibility tools, and
 `scripts/lib/` the side-effect-free helpers they share plus the upstream
 adaptation catalogue. That includes the catalog doctor

@@ -67,7 +67,7 @@ committed artifact stays in English.
 | `pnpm install` | install devDependencies (TypeScript and Node types) |
 | `pnpm run build` | `tsc -p tsconfig.json` -> `lib/` |
 | `pnpm run typecheck` | `tsc -p tsconfig.check.json`: `src`, `scripts`, and `test`, no emit |
-| `pnpm run lib:freshness` | compile `src/` to a temporary directory and compare it byte-for-byte with committed `lib/` |
+| `pnpm run lib:freshness` | compile `src/` to a temporary directory and compare it byte-for-byte with committed `lib/`; pass `--json` for a machine-readable report |
 | `pnpm run test` | `node --test "test/**/*.test.ts"` |
 | `pnpm run verify` | skill tree: frontmatter, references, names, provider paths, size ceiling, manifest drift |
 | `pnpm run validate-skills <dir> [--json]` | catalog doctor for a custom skill root |
