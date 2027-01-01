@@ -344,8 +344,8 @@ describe('static SDK declaration contracts', () => {
   })
 
   it('records the verified SDK versions and uses pnpm in its guidance', async () => {
-    assert.equal(VERIFIED_SDK_VERSIONS.skill, '0.4.0-alpha.1')
-    assert.equal(VERIFIED_SDK_VERSIONS.systemPrompt, '0.4.0-alpha.1')
+    assert.equal(VERIFIED_SDK_VERSIONS.skill, '0.4.1-alpha.1')
+    assert.equal(VERIFIED_SDK_VERSIONS.systemPrompt, '0.4.1-alpha.1')
     const source = await readFile(join(packageRoot, 'scripts', 'check-dsh-compat.ts'), 'utf8')
     assert.doesNotMatch(source, /\bnpm run build/)
     assert.match(source, /run pnpm run build first/)

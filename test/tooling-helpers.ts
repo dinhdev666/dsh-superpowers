@@ -7,11 +7,12 @@
  * @module test/tooling-helpers
  */
 import { spawnSync } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { TRANSFORMS } from '../scripts/lib/upstream-transforms.ts'
+import { UPSTREAM_SKILLS } from '../scripts/lib/sync-engine.ts'
 import { packageRoot } from './helpers.ts'
 
 export { packageRoot }
@@ -94,7 +95,14 @@ export async function makeOverridesFixture(): Promise<string> {
 export async function makeUpstreamFixture(options: { readonly version?: string } = {}): Promise<string> {
   const root = await makeTempDir('upstream')
   await cp(join(packageRoot, 'skills'), join(root, 'skills'), { recursive: true })
-  await rm(join(root, 'skills', 'using-superpowers', 'references', 'dsh-tools.md'), { force: true })
+  const skillsRoot = join(root, 'skills')
+  const upstreamNames = new Set<string>(UPSTREAM_SKILLS)
+  for (const entry of await readdir(skillsRoot, { withFileTypes: true })) {
+    if (entry.isDirectory() && !upstreamNames.has(entry.name)) {
+      await rm(join(skillsRoot, entry.name), { recursive: true, force: true })
+    }
+  }
+  await rm(join(skillsRoot, 'using-superpowers', 'references', 'dsh-tools.md'), { force: true })
 
   for (const transform of TRANSFORMS) {
     if (transform.find === transform.replace || !transform.replace.includes(transform.find)) continue

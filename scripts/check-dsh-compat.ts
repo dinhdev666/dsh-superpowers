@@ -52,8 +52,8 @@
  *      compatibility gate refuses, even when every SDK contract still matches.
  *
  * The structural expectations below were verified against
- * `@deepseek-ai/dsh-skill` 0.4.0-alpha.1 and
- * `@deepseek-ai/dsh-system-prompt` 0.4.0-alpha.1, the SDK releases installed
+ * `@deepseek-ai/dsh-skill` 0.4.1-alpha.1 and
+ * `@deepseek-ai/dsh-system-prompt` 0.4.1-alpha.1, the SDK releases installed
  * with the desktop harness this package targets. A newer SDK is still checked
  * against the declared contracts rather than rejected by version number alone.
  *
@@ -85,8 +85,8 @@ const BOOTSTRAP_MARKER = 'You have superpowers'
 
 /** The SDK releases the structural expectations in this module were verified against. */
 export const VERIFIED_SDK_VERSIONS = {
-  skill: '0.4.0-alpha.1',
-  systemPrompt: '0.4.0-alpha.1',
+  skill: '0.4.1-alpha.1',
+  systemPrompt: '0.4.1-alpha.1',
 } as const
 
 /** A region-tagged display language and the shipped locale that serves it. */

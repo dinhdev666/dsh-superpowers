@@ -124,12 +124,18 @@ text as one input.
 - The synced release is recorded in `package.json` as
   `dsh.superpowersUpstream`, with the snapshot commit in
   `dsh.superpowersUpstreamCommit`. They are currently `v7.1.0` and
-  `2c6a1a3fc30fcd459eb1f860a579b0fce46f2889` (`origin/dev`). Updating either is
+  `42a6c37ec9ed9cc05fb68186188886d5de3a0421` (`origin/dev`). Updating either is
   a deliberate act: fetch that upstream revision, re-run the sync, then run
   `pnpm run upstream:status` and `pnpm run check`. The manifest records the
   release and commit of the checkout it was synced from; update the recorded
   provenance, docs, and re-measured snapshot metrics together. `--strict-upstream`
   makes a provenance mismatch fail a sync or dry-run instead of warning.
+  The 27 promoted Matt Pocock engineering and productivity skills live in
+  `port/overrides/` and are recorded as `dsh.mattPocockSkillsUpstream` (`1.3.2`)
+  and `dsh.mattPocockSkillsUpstreamCommit`
+  (`558baad362af1352fb24c7998d758ba15ed8d581`). Their DSH rewrites live directly
+  in those override copies; drop Codex-only `agents/openai.yaml` metadata when
+  refreshing them.
 - `node scripts/sync-from-upstream.ts --dry-run --json` reports projected
   changes without writing; `--check` validates the tree and manifest drift;
   `--check-upstream` (also `pnpm run upstream:status`) reports provenance,

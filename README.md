@@ -9,12 +9,14 @@ the session with the `using-superpowers` bootstrap. The bundle owns its own DSH
 skills and capabilities; the shared skill text it derives from
 [obra/superpowers](https://github.com/obra/superpowers) is one input into it.
 
-- **Skills from two sources.** The catalog holds the upstream-derived
+- **One catalog, two sources.** The host-level catalog holds the upstream-derived
   [obra/superpowers](https://github.com/obra/superpowers) v7.1.0 skills,
-  including the post-release fixes on its `dev` branch at commit `2c6a1a3` -
+  including the post-release fixes on its `dev` branch at commit `42a6c37` -
   test-driven development, systematic debugging, planning, code review, and
-  collaboration - and this project's own first-party skills, which register the
-  same way.
+  collaboration - plus this project's first-party layer: 27 DSH-adapted
+  engineering and productivity skills from
+  [mattpocock/skills](https://github.com/mattpocock/skills) and any skill this
+  project adds itself. All of them register the same way.
 - **Your skills still win.** The catalog registers at rank 550, below your
   project and user skill roots, so a skill you write with the same name takes
   precedence.
@@ -52,7 +54,7 @@ skills and capabilities; the shared skill text it derives from
 
 | Task | Requirement |
 | --- | --- |
-| Running the bundle | DSH `^0.4.0-alpha.1`, declared as `engines.dsh` (compatibility checked on 0.4.0-alpha.1) |
+| Running the bundle | DSH `^0.4.0-alpha.1 || ^0.4.1-alpha.1`, declared as `engines.dsh` (compatibility checked on 0.4.0-alpha.1 and 0.4.1-alpha.1) |
 | Building, testing, packaging | Node 24 or newer (verified on 24.22.3 and 26.5.0) and pnpm 12, the version pinned as `packageManager` |
 
 ## Install
@@ -126,7 +128,7 @@ row configuration, and display metadata.
 ### Skills in the catalog
 
 The upstream-derived skills, synced from `obra/superpowers` v7.1.0 and the
-`dev` snapshot at commit `2c6a1a3`, are the first source:
+`dev` snapshot at commit `42a6c37`, are the first source:
 
 | Skill | Purpose |
 | --- | --- |
@@ -146,8 +148,44 @@ The upstream-derived skills, synced from `obra/superpowers` v7.1.0 and the
 | `writing-skills` | Author and validate new skills |
 | `diagnosing-superpowers` | Read a session's transcripts on disk and report what went wrong |
 
-The second source is this project's own work. No first-party skill ships yet. A
-skill of this package is a normal member of the same catalog: it lives in
+The second source is this project's first-party layer. It ships the 27 promoted
+engineering and productivity skills from
+[mattpocock/skills](https://github.com/mattpocock/skills), adapted to DSH and
+recorded as snapshot `558baad362af1352fb24c7998d758ba15ed8d581` (package version
+`1.3.2`). The upstream project's `in-progress`, `misc`, and `deprecated` buckets
+are not part of its shipped plugin set, so they are not included here:
+
+| Skill | Purpose |
+| --- | --- |
+| `ask-matt` | Route to the skill or flow that fits the situation (user-invoked) |
+| `code-review` | Two-axis Standards + Spec review run by parallel subagents |
+| `codebase-design` | Shared vocabulary and principles for designing deep modules |
+| `diagnosing-bugs` | Feedback-loop-first diagnosis for hard bugs and performance regressions |
+| `domain-modeling` | Sharpen domain language and update GLOSSARY.md and ADRs inline |
+| `grill-with-docs` | Grilling that builds GLOSSARY.md and ADRs as decisions land (user-invoked) |
+| `implement` | Build a spec or tickets through tdd, then code-review (user-invoked) |
+| `implement-spec` | Implement a whole spec on one integration branch with implementer subagents (user-invoked) |
+| `improve-codebase-architecture` | Scan for deepening opportunities, present an HTML report, then grill a chosen candidate (user-invoked) |
+| `pr` | Shape a pull request body with a visual summary, evidence, and merge-danger call |
+| `prototype` | Throwaway logic or UI prototype to answer a design question |
+| `research` | Primary-source research captured in a cited Markdown file by a background subagent |
+| `retro` | Retrospective that suggests environment improvements, most severe first (user-invoked) |
+| `setup-matt-pocock-skills` | Configure this repo's issue tracker, triage labels, and domain docs (user-invoked) |
+| `tdd` | Red-green-refactor vertical slices with tests at agreed seams |
+| `to-spec` | Turn the current conversation into a spec in the issue tracker (user-invoked) |
+| `to-tickets` | Split a plan or spec into tracer-bullet tickets with blocking edges (user-invoked) |
+| `triage` | Move issues and external PRs through triage roles into agent-ready briefs (user-invoked) |
+| `wayfinder` | Plan huge foggy work as a shared map of decision tickets (user-invoked) |
+| `wizard` | Generate an interactive bash wizard for steps only a human can take |
+| `grill-me` | Relentless interview to sharpen a plan or design (user-invoked) |
+| `grilling` | Interview primitive that works a design tree in rounds |
+| `handoff` | Compact the conversation into a portable handoff document (user-invoked) |
+| `teach` | Multi-session stateful teaching in the current workspace (user-invoked) |
+| `to-questionnaire` | Turn a decision you cannot answer into a questionnaire for someone else (user-invoked) |
+| `wait-what` | Re-pitch the last message with the missing context in plain language (user-invoked) |
+| `writing-for-agents` | Write skills, AGENTS.md/CLAUDE.md, and pointed docs for agents |
+
+A first-party skill is a normal member of the same catalog: it lives in
 `port/overrides/<kebab-name>/`, the sync replays it into the shipped tree, and it
 is listed here as it lands. [First-party work](#first-party-work) has the route
 and the rules.
@@ -330,15 +368,15 @@ therefore ordered by precedence - the top row wins:
 Read it as precedence, not as a count: rank 550 loses to every root of your own
 (100-500) and to runtime registrations (250), and wins over DSH's bundled roots
 (600), so a skill you write with the same name as a packaged one still wins. No
-bundled DSH skill currently shares one of these 15 names, so the 550 against 600
+bundled DSH skill currently shares one of these 42 names, so the 550 against 600
 relationship changes nothing today. Rank decides a collision only *within* one
 layer: a skill registered by an agent preset's own scope is nearer, and wins
 outright regardless of rank.
 
 ## Compatibility
 
-- The plugin declares `engines.dsh` `^0.4.0-alpha.1`. It has been checked
-  against DSH **0.4.0-alpha.1**; the compatibility script verifies the installed
+- The plugin declares `engines.dsh` `^0.4.0-alpha.1 || ^0.4.1-alpha.1`. It has
+  been checked against DSH **0.4.0-alpha.1** and **0.4.1-alpha.1**; the compatibility script verifies the installed
   SDK contracts and that the declared range accepts the installed DSH version,
   rather than assuming the range is sufficient.
 - The bundle declares `engines.dsh` and no peer dependencies, so the harness
@@ -396,10 +434,13 @@ own work.
 
 The synced release is recorded in `package.json` as `dsh.superpowersUpstream`
 (`v7.1.0`), and the post-release snapshot as `dsh.superpowersUpstreamCommit`
-(`2c6a1a3fc30fcd459eb1f860a579b0fce46f2889`). Nothing fetches upstream at
-install time or at runtime. The generated tree holds the upstream skill set -
-15 skills in 75 files today - plus any first-party skill the override layer
-adds.
+ (`42a6c37ec9ed9cc05fb68186188886d5de3a0421`). The Matt Pocock port is recorded
+ as `dsh.mattPocockSkillsUpstream` (`1.3.2`) and its snapshot
+ `dsh.mattPocockSkillsUpstreamCommit`
+ (`558baad362af1352fb24c7998d758ba15ed8d581`). Nothing fetches either upstream
+ at install time or at runtime. The generated tree holds 42 skills in 126 files today:
+ 15 upstream-derived superpowers skills and 27 first-party DSH-adapted
+ skills, plus any skill this project adds later.
 
 `scripts/generated-skills.manifest.json` pins the generated result: schema
 version 1, the recorded upstream release and commit, and a lower-case SHA-256
@@ -456,7 +497,10 @@ pnpm run upstream:status
 `port/overrides/**` is the DSH-only layer copied over the synced tree on every
 run. It holds `using-superpowers/references/dsh-tools.md`, which replaces the
 per-harness reference files upstream ships for Claude Code, Codex, Gemini, Pi,
-Antigravity, Hermes, and Muse, and it is also where a first-party skill lives.
+Antigravity, Hermes, and Muse, and it is also where first-party skills live,
+including the 27 DSH-adapted Matt Pocock skills. Codex-only `agents/openai.yaml`
+metadata is not copied; DSH carries invocation policy and metadata in each
+skill's frontmatter.
 Overrides must be regular files, are copied byte for byte, and are pinned by
 the manifest. The run is asserted, not best-effort: an upstream anchor that no
 longer matches aborts the sync instead of dropping the rewrite, and an override
@@ -563,4 +607,6 @@ MIT. Copyright (c) 2026 Phạm Văn Định.
 This project is independent of, and not affiliated with, obra/superpowers. The
 skill text shared with upstream is adapted from
 [obra/superpowers](https://github.com/obra/superpowers) (MIT), copyright Jesse
-Vincent and contributors.
+Vincent and contributors. The first-party engineering and productivity skills
+are adapted from [mattpocock/skills](https://github.com/mattpocock/skills) (MIT),
+copyright Matt Pocock.

@@ -71,6 +71,10 @@ acting on a task that names or clearly matches that skill:
   `skill` for it again. A dispatched subagent does not receive the
   bootstrap and follows the `<SUBAGENT-STOP>` block when it loads the skill
   explicitly.
+- A skill with `disable-model-invocation: true` is user-invoked: the human
+  reaches it with `/name`, and the model must not call the `skill` tool for
+  it. Model-invoked skills can be loaded with `skill(name: "<name>")`, one
+  skill per call. A skill never invokes another user-invoked skill.
 
 ## User Instructions
 
