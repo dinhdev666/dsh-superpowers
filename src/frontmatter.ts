@@ -286,6 +286,9 @@ function parseMappingFrom(
 ): ParseResult<YamlMapping> {
   let index = start
   if (first !== undefined) {
+    if (Object.hasOwn(entries, first.key)) {
+      return failureAt(first.lineNumber, `duplicate key "${first.key}"`)
+    }
     const parsed = parseEntryValue(lines, index, first.raw, indent, first.lineNumber)
     if (!parsed.ok) return parsed
     setEntry(entries, first.key, parsed.value)
@@ -313,6 +316,9 @@ function parseMappingFrom(
     }
     const parsed = parseEntryValue(lines, index + 1, pair.raw, indent, line.number)
     if (!parsed.ok) return parsed
+    if (Object.hasOwn(entries, pair.key)) {
+      return failureAt(line.number, `duplicate key "${pair.key}"`)
+    }
     setEntry(entries, pair.key, parsed.value)
     index = parsed.next
   }
@@ -991,6 +997,7 @@ function parseFlowMapping(
   let index = skipFlowTrivia(text, start + 1)
   if (text[index] === '}') return { ok: true, value: entries, next: index + 1 }
   while (true) {
+    const keyStart = index
     let key: string
     let keyNext: number
     if (text[index] === '"' || text[index] === "'") {
@@ -1019,6 +1026,9 @@ function parseFlowMapping(
     index = skipFlowTrivia(text, index + 1)
     const parsed = parseFlowNode(text, index, lineNumber)
     if (!parsed.ok) return parsed
+    if (Object.hasOwn(entries, key)) {
+      return failureAt(lineNumber + lineAt(text, keyStart), `duplicate key "${key}"`)
+    }
     setEntry(entries, key, parsed.value)
     index = skipFlowTrivia(text, parsed.next)
     const char = text[index]

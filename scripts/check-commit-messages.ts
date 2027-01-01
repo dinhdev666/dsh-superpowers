@@ -30,6 +30,11 @@
 import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
+import { parseFenceMarker, scanMarkdownFences } from './lib/markdown-fences.ts'
+
+export { parseFenceMarker, scanMarkdownFences }
+export type { FenceMarker } from './lib/markdown-fences.ts'
+
 /**
  * Record separator between `git log` entries, field separator between the
  * fields of one entry. A commit body is multi-line, so a line break cannot
@@ -60,9 +65,6 @@ const TRAILER = /^[A-Za-z][A-Za-z0-9-]*: /
 
 /** A body line that carries a URL is not prose the 72-column rule applies to. */
 const URL = /https?:\/\/|www\./
-
-/** A Markdown fence marker: three or more backticks or tildes, plus any info text. */
-const FENCE = /^[ \t]*(`{3,}|~{3,})(.*)$/
 
 /** The maximum subject length and body column, from CONTRIBUTING.md. */
 const SUBJECT_LIMIT = 72
@@ -189,66 +191,6 @@ function bodyLines(lines: string[]): string[] {
 
 function carriageReturn(line: string): string {
   return line.endsWith('\r') ? line.slice(0, -1) : line
-}
-
-/** A Markdown fence marker: the opening character, its length, and its info text. */
-export interface FenceMarker {
-  readonly character: '`' | '~'
-  readonly length: number
-  readonly info: string
-}
-
-/**
- * Parse a line as a Markdown fence marker. An opening backtick fence may not
- * carry a backtick in its info string, which keeps inline triple-backtick code
- * from opening a block.
- * @param line - one line of a commit body.
- * @returns the marker, or undefined when the line is not a fence.
- */
-export function parseFenceMarker(line: string): FenceMarker | undefined {
-  const match = FENCE.exec(carriageReturn(line))
-  if (!match) return undefined
-  const marker = match[1] ?? ''
-  const character = marker[0]
-  if (character !== '`' && character !== '~') return undefined
-  const info = match[2] ?? ''
-  if (character === '`' && info.includes('`')) return undefined
-  return { character, length: marker.length, info }
-}
-
-/**
- * Mark every line that belongs to a fenced code block, including its opening
- * and closing fences. A fence closes only on the same character with at least
- * the opening length, so nested examples and mixed fences stay intact.
- * @param lines - the lines to scan, already free of a line terminator.
- * @returns one boolean per line, true when the line is fenced.
- */
-export function scanMarkdownFences(lines: readonly string[]): boolean[] {
-  const fenced: boolean[] = []
-  let open: FenceMarker | undefined
-  for (const line of lines) {
-    if (open === undefined) {
-      const marker = parseFenceMarker(line)
-      if (marker === undefined) {
-        fenced.push(false)
-      } else {
-        open = marker
-        fenced.push(true)
-      }
-      continue
-    }
-    fenced.push(true)
-    const marker = parseFenceMarker(line)
-    if (
-      marker !== undefined
-      && marker.character === open.character
-      && marker.length >= open.length
-      && marker.info.trim() === ''
-    ) {
-      open = undefined
-    }
-  }
-  return fenced
 }
 
 /** The trailing body paragraph that can carry trailers. */
@@ -513,7 +455,13 @@ function main(): void {
         )
         process.exit(2)
       }
-      selection = { range: `${resolved}..${tip}`, single: false, newBranch: true }
+      selection = {
+        range: `${resolved}..${tip}`,
+        single: false,
+        newBranch: true,
+        ...(selection.branchName === undefined ? {} : { branchName: selection.branchName }),
+        ...(selection.defaultBranch === undefined ? {} : { defaultBranch: selection.defaultBranch }),
+      }
     } else {
       console.warn(`check-commit-messages: ${base} is not in this clone, so only ${tip} is checked`)
       selection = { range: tip, single: !tip.includes('..') }

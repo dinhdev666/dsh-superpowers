@@ -30,6 +30,9 @@ export const DISCOVERY_CONCURRENCY = 8
 /** How long a repeated diagnostic stays suppressed. */
 export const WARNING_COOLDOWN_MS = 60_000
 
+/** Maximum number of distinct diagnostic keys retained for cooldown tracking. */
+export const WARNING_ENTRY_LIMIT = 256
+
 /** Bytes requested per frontmatter read; most listings stop after the first. */
 const FRONTMATTER_CHUNK_BYTES = 4096
 
@@ -100,7 +103,8 @@ export function skillFileIdentity(stats: SkillFileIdentityStats): string {
 
 /**
  * Cache of validated skill records keyed by document path and file identity.
- * Invalid, missing, and unreadable files are never stored.
+ * Invalid, missing, and unreadable files are never stored. A metadata-only
+ * refresh of an unchanged file keeps the cached body for later `get()` calls.
  */
 export class SkillCache {
   private readonly entries = new Map<string, SkillCacheEntry>()
@@ -111,10 +115,14 @@ export class SkillCache {
   }
 
   set(metadata: SkillMetadataRecord, identity: string, content?: string): void {
+    const previous = this.entries.get(metadata.path)
+    const keptContent = content ?? (
+      previous?.identity === identity ? previous.content : undefined
+    )
     this.entries.set(metadata.path, {
       identity,
       metadata,
-      ...(content === undefined ? {} : { content }),
+      ...(keptContent === undefined ? {} : { content: keptContent }),
     })
   }
 
@@ -125,7 +133,8 @@ export class SkillCache {
 
 /**
  * Suppress repeating diagnostics for the same path and reason, then allow the
- * message again after the cooldown. Distinct failures keep separate keys.
+ * message again after the cooldown. Distinct failures keep separate keys, and
+ * the retained key count is capped so long-running providers stay bounded.
  */
 export class WarningLimiter {
   private readonly cooldownMs: number
@@ -137,11 +146,30 @@ export class WarningLimiter {
     this.now = now
   }
 
+  /** Number of diagnostic keys currently tracked. */
+  get size(): number {
+    return this.lastWarned.size
+  }
+
+  private prune(current: number): void {
+    for (const [entryKey, warnedAt] of this.lastWarned) {
+      if (current - warnedAt >= this.cooldownMs) this.lastWarned.delete(entryKey)
+    }
+  }
+
   warn(logger: HostLogger | undefined, key: string, message: string): void {
     if (logger === undefined) return
     const current = this.now()
     const previous = this.lastWarned.get(key)
     if (previous !== undefined && current - previous < this.cooldownMs) return
+    if (this.lastWarned.size >= WARNING_ENTRY_LIMIT) {
+      this.prune(current)
+      if (!this.lastWarned.has(key) && this.lastWarned.size >= WARNING_ENTRY_LIMIT) {
+        const oldest = this.lastWarned.keys().next().value
+        if (oldest !== undefined) this.lastWarned.delete(oldest)
+      }
+    }
+    this.lastWarned.delete(key)
     this.lastWarned.set(key, current)
     logger.warn(message)
   }

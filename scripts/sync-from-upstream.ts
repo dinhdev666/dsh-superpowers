@@ -120,6 +120,10 @@ function parseArgs(argv: readonly string[]): CliOptions {
     if (!value || value.startsWith('--')) usage(`${flag} needs a value`)
     return { value, next: index + 1 }
   }
+  const inlineValue = (flag: string, value: string): string => {
+    if (value.length === 0) usage(`${flag} needs a value`)
+    return value
+  }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (arg === undefined) break
@@ -132,22 +136,22 @@ function parseArgs(argv: readonly string[]): CliOptions {
       const { value, next } = valueFor('--out', index)
       options.outArg = value
       index = next
-    } else if (arg.startsWith('--out=')) options.outArg = arg.slice('--out='.length)
+    } else if (arg.startsWith('--out=')) options.outArg = inlineValue('--out', arg.slice('--out='.length))
     else if (arg === '--overrides') {
       const { value, next } = valueFor('--overrides', index)
       options.overridesArg = value
       index = next
-    } else if (arg.startsWith('--overrides=')) options.overridesArg = arg.slice('--overrides='.length)
+    } else if (arg.startsWith('--overrides=')) options.overridesArg = inlineValue('--overrides', arg.slice('--overrides='.length))
     else if (arg === '--package') {
       const { value, next } = valueFor('--package', index)
       options.packageArg = value
       index = next
-    } else if (arg.startsWith('--package=')) options.packageArg = arg.slice('--package='.length)
+    } else if (arg.startsWith('--package=')) options.packageArg = inlineValue('--package', arg.slice('--package='.length))
     else if (arg === '--manifest') {
       const { value, next } = valueFor('--manifest', index)
       options.manifestArg = value
       index = next
-    } else if (arg.startsWith('--manifest=')) options.manifestArg = arg.slice('--manifest='.length)
+    } else if (arg.startsWith('--manifest=')) options.manifestArg = inlineValue('--manifest', arg.slice('--manifest='.length))
     else if (arg === '--report') {
       const { value, next } = valueFor('--report', index)
       if (value !== 'json') usage('--report currently supports only "json"')

@@ -250,11 +250,29 @@ describe('plugin apply', () => {
     assert.ok(result.issues?.some(issue => String(issue.path?.[0]) === 'skillsDir'))
   })
 
+  it('validates providerName as a non-empty string', () => {
+    const schema = Config['~standard']
+    for (const providerName of ['', '   ', 42, true, null]) {
+      const result = schema.validate({ providerName })
+      assert.equal(result.value, undefined, `${JSON.stringify(providerName)} must be rejected`)
+      assert.ok(result.issues?.some(issue => issue.path?.[0] === 'providerName'))
+    }
+    const valid = schema.validate({ providerName: ' custom-provider ' })
+    assert.equal(valid.issues, undefined)
+    assert.deepEqual(valid.value, { providerName: 'custom-provider' })
+  })
+
   it('registers one provider named after the plugin row', () => {
     const skills = fakeRegistry()
     const ctx: PluginContext = { skills }
     apply(ctx)
     assert.equal(skills.provider?.name, 'dsh-superpowers')
+  })
+
+  it('registers a provider with the configured providerName', () => {
+    const skills = fakeRegistry()
+    apply({ skills }, { providerName: 'team-skills' })
+    assert.equal(skills.provider?.name, 'team-skills')
   })
 
   it('throws from direct apply() when the config carries an unknown key', () => {

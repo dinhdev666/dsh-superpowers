@@ -557,4 +557,33 @@ describe('metadata values', () => {
     assert.equal(parsed.ok, false)
     assert.match(parsed.ok ? '' : parsed.reason, /block scalar/)
   })
+
+  it('rejects duplicate keys in block and compact mappings', () => {
+    const topLevel = parseSkillDocument(
+      document('name: a\ndescription: first\ndescription: second'),
+    )
+    assert.equal(topLevel.ok, false)
+    assert.match(topLevel.ok ? '' : topLevel.reason, /line 3: duplicate key "description"/)
+
+    const nested = parseSkillDocument(
+      document([
+        'name: a',
+        'description: d',
+        'metadata:',
+        '  entries:',
+        '    - name: first',
+        '      name: second',
+      ].join('\n')),
+    )
+    assert.equal(nested.ok, false)
+    assert.match(nested.ok ? '' : nested.reason, /duplicate key "name"/)
+  })
+
+  it('rejects duplicate keys in a flow mapping', () => {
+    const parsed = parseSkillDocument(
+      document('name: a\ndescription: d\nmetadata: { owner: one, owner: two }'),
+    )
+    assert.equal(parsed.ok, false)
+    assert.match(parsed.ok ? '' : parsed.reason, /duplicate key "owner"/)
+  })
 })

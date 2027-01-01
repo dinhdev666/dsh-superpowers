@@ -2,7 +2,7 @@
 /**
  * Fail when the committed `lib/` does not match a fresh build of `src/`.
  *
- *   node scripts/check-lib-freshness.ts [--root <repository-root>]
+ *   node scripts/check-lib-freshness.ts [--root <repository-root>] [--json]
  *
  * The package entry point is the committed `lib/`, but `pnpm run build` writes
  * it in place. A check that runs after the build can never notice a source-only
@@ -11,6 +11,9 @@
  *
  * Exits 0 when every generated file matches, 1 when a file is missing, changed,
  * or unexpectedly present in `lib/`, and 2 when the build itself fails.
+ * With `--json`, the same result is printed as one JSON object containing
+ * `ok`, `root`, `missing`, `changed`, `extra`, and `compilerOutput` (or `error`
+ * when the build cannot run).
  *
  * @module scripts/check-lib-freshness
  */
@@ -155,9 +158,15 @@ export function describeComparison(comparison: TreeComparison): string[] {
   return lines
 }
 
-/** Parse the one optional `--root` argument. */
-function rootFromArguments(args: readonly string[]): string | undefined {
+interface CliOptions {
+  readonly root: string
+  readonly json: boolean
+}
+
+/** Parse the optional `--root` path and `--json` output flag. */
+function optionsFromArguments(args: readonly string[]): CliOptions | undefined {
   let root = packageRoot
+  let json = false
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index] ?? ''
     if (argument === '--root') {
@@ -165,24 +174,43 @@ function rootFromArguments(args: readonly string[]): string | undefined {
       if (value === undefined) return undefined
       root = resolve(value)
       index += 1
+    } else if (argument === '--json') {
+      json = true
     } else if (!argument.startsWith('-')) {
       root = resolve(argument)
     } else {
       return undefined
     }
   }
-  return root
+  return { root, json }
+}
+
+function printJsonReport(report: Record<string, unknown>): void {
+  console.log(JSON.stringify(report, null, 2))
 }
 
 async function main(): Promise<void> {
-  const root = rootFromArguments(process.argv.slice(2))
-  if (root === undefined) {
-    console.error('usage: node scripts/check-lib-freshness.ts [--root <repository-root>]')
+  const options = optionsFromArguments(process.argv.slice(2))
+  if (options === undefined) {
+    console.error('usage: node scripts/check-lib-freshness.ts [--root <repository-root>] [--json]')
     process.exitCode = 2
     return
   }
+  const { root, json } = options
   try {
     const report = await checkLibFreshness(root)
+    if (json) {
+      printJsonReport({
+        ok: report.comparison.ok,
+        root,
+        missing: report.comparison.missing,
+        changed: report.comparison.changed,
+        extra: report.comparison.extra,
+        compilerOutput: report.compilerOutput,
+      })
+      process.exitCode = report.comparison.ok ? 0 : 1
+      return
+    }
     if (report.comparison.ok) {
       console.log('check-lib-freshness: OK - lib/ matches a fresh build of src/')
       return
@@ -192,7 +220,12 @@ async function main(): Promise<void> {
     console.error('  run `pnpm run build` and commit lib/ together with the src/ change')
     process.exitCode = 1
   } catch (error) {
-    console.error(`check-lib-freshness: ${error instanceof Error ? error.message : String(error)}`)
+    const message = error instanceof Error ? error.message : String(error)
+    if (json) {
+      printJsonReport({ ok: false, root, missing: [], changed: [], extra: [], error: message })
+    } else {
+      console.error(`check-lib-freshness: ${message}`)
+    }
     process.exitCode = 2
   }
 }

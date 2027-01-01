@@ -65,10 +65,22 @@ export interface Config {
   enabledSkills?: readonly string[]
   /** Kebab-case skill names to exclude; a name on both lists is disabled. */
   disabledSkills?: readonly string[]
+  /**
+   * Provider label shown in the catalog. Defaults to `dsh-superpowers`; set it
+   * when two rows with different roots must be distinguishable.
+   */
+  providerName?: string
 }
 
 /** The config keys the row understands; everything else is a typo. */
-const KNOWN_KEYS = new Set(['skillsDir', 'bootstrap', 'watch', 'enabledSkills', 'disabledSkills'])
+const KNOWN_KEYS = new Set([
+  'skillsDir',
+  'bootstrap',
+  'watch',
+  'enabledSkills',
+  'disabledSkills',
+  'providerName',
+])
 
 /** A compile-time-free Standard Schema result, the shape DSH validates rows with. */
 interface ConfigIssue {
@@ -149,6 +161,14 @@ function validateConfig(value: unknown): ConfigValidation {
   }
   const enabledSkills = validateSkillNames(record.enabledSkills, 'enabledSkills', issues)
   const disabledSkills = validateSkillNames(record.disabledSkills, 'disabledSkills', issues)
+  let providerName: string | undefined
+  if (record.providerName !== undefined) {
+    if (typeof record.providerName !== 'string' || record.providerName.trim().length === 0) {
+      issues.push({ message: 'providerName must be a non-empty string', path: ['providerName'] })
+    } else {
+      providerName = record.providerName.trim()
+    }
+  }
   if (issues.length > 0) return { issues }
   return {
     value: {
@@ -157,6 +177,7 @@ function validateConfig(value: unknown): ConfigValidation {
       ...(watch === undefined ? {} : { watch }),
       ...(enabledSkills === undefined ? {} : { enabledSkills }),
       ...(disabledSkills === undefined ? {} : { disabledSkills }),
+      ...(providerName === undefined ? {} : { providerName }),
     },
   }
 }
@@ -222,6 +243,7 @@ export function apply(ctx: PluginContext, config: Config = {}, runtime: PluginRu
   }
   const options = validated.value ?? {}
   const root = options.skillsDir ?? packagedSkillsDir(import.meta.url)
+  const providerName = options.providerName ?? name
   const bootstrapText =
     options.bootstrap === false || !isSkillEnabled(BOOTSTRAP_SKILL, options)
       ? undefined
@@ -231,7 +253,7 @@ export function apply(ctx: PluginContext, config: Config = {}, runtime: PluginRu
         })
   ctx.skills.registerProvider(control => createSkillProvider({
     root,
-    name,
+    name: providerName,
     rank: PACKAGED_SKILL_RANK,
     ...(ctx.logger === undefined ? {} : { logger: ctx.logger }),
     watch: options.watch === true,

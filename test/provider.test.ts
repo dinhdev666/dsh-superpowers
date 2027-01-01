@@ -323,6 +323,40 @@ describe('createSkillProvider', () => {
     }
   })
 
+  it('refuses candidates whose provider or catalog path disagrees with the locator', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'dsh-superpowers-forged-'))
+    try {
+      const external = join(base, 'outside.md')
+      await writeFile(
+        external,
+        '---\nname: outside-skill\ndescription: Outside fixture\n---\n\n# Outside\n',
+        'utf8',
+      )
+      const provider = createSkillProvider({ root })
+      const candidate = (await listCandidates(provider))[0]
+      assert.ok(candidate)
+
+      const otherProvider = {
+        ...candidate,
+        provider: 'another-provider',
+        path: external,
+        locator: { directory: base, path: external, layout: 'file' },
+      }
+      assert.equal(await provider.get(otherProvider, {}), undefined)
+
+      const mismatchedPath = {
+        ...candidate,
+        locator: { directory: base, path: external, layout: 'file' },
+      }
+      assert.equal(await provider.get(mismatchedPath, {}), undefined)
+
+      const withoutPath = { ...candidate, path: undefined }
+      assert.equal(await provider.get(withoutPath, {}), undefined)
+    } finally {
+      await rm(base, { recursive: true, force: true })
+    }
+  })
+
   it('filters candidates before returning them and refuses filtered get() lookups', async () => {
     const allCandidates = await listCandidates(createSkillProvider({ root }))
     const beta = allCandidates.find(candidate => candidate.name === 'beta-skill')
@@ -390,6 +424,53 @@ describe('WarningLimiter', () => {
     now = 100
     limiter.warn(logger, 'path:reason', 'first')
     assert.deepEqual(warnings, ['first', 'second', 'first'])
+  })
+
+  it('prunes expired keys and caps the retained key count', () => {
+    let now = 0
+    const limiter = new WarningLimiter(100, () => now)
+    const logger = { warn: () => {} }
+    for (let index = 0; index < 256; index += 1) {
+      limiter.warn(logger, `key:${index}`, 'message')
+    }
+    assert.equal(limiter.size, 256)
+    limiter.warn(logger, 'extra-key', 'message')
+    assert.equal(limiter.size, 256)
+
+    now = 200
+    limiter.warn(logger, 'after-cooldown', 'message')
+    assert.equal(limiter.size, 1)
+  })
+})
+
+describe('SkillCache', () => {
+  it('keeps cached content when a metadata-only refresh has the same identity', () => {
+    const cache = new SkillCache()
+    const path = join(root, 'alpha-skill', 'SKILL.md')
+    const metadata = {
+      frontmatter: {
+        name: 'alpha-skill',
+        description: 'First description',
+        invocation: { modelInvocable: true, userInvocable: true },
+      },
+      directory: join(root, 'alpha-skill'),
+      path,
+      layout: 'directory' as const,
+    }
+    cache.set(metadata, 'identity-1', '# Body')
+    cache.set(
+      {
+        ...metadata,
+        frontmatter: { ...metadata.frontmatter, description: 'Refreshed description' },
+      },
+      'identity-1',
+    )
+    const kept = cache.get(path, 'identity-1')
+    assert.equal(kept?.content, '# Body')
+    assert.equal(kept?.metadata.frontmatter.description, 'Refreshed description')
+
+    cache.set(metadata, 'identity-2')
+    assert.equal(cache.get(path, 'identity-2')?.content, undefined)
   })
 })
 

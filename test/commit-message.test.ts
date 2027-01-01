@@ -503,6 +503,39 @@ describe('check-commit-messages --ci', () => {
     }
   })
 
+  it('keeps the branch identity when resolving the default branch fallback', async () => {
+    const repository = await mkdtemp(join(tmpdir(), 'dsh-commit-messages-'))
+    const git = (args: string[]) => {
+      const result = run('git', ['-c', 'commit.gpgsign=false', ...args], repository)
+      assert.equal(result.status, 0, `git ${args.join(' ')} failed:\n${result.stderr}`)
+    }
+    try {
+      git(['init', '-b', 'main'])
+      git(['config', 'user.email', 'commit-check@example.com'])
+      git(['config', 'user.name', 'Commit Check'])
+      git(['commit', '--allow-empty', '-m', 'historical commit without convention'])
+      git(['checkout', '-b', 'feature'])
+      git(['checkout', '--detach'])
+      git(['update-ref', 'refs/remotes/origin/main', 'main'])
+      git(['branch', '-D', 'main'])
+
+      const script = join(packageRoot, 'scripts', 'check-commit-messages.ts')
+      const result = run(process.execPath, [script, '--ci'], repository, {
+        ...process.env,
+        EVENT_NAME: 'push',
+        BEFORE_SHA: '0'.repeat(40),
+        HEAD_SHA: 'HEAD',
+        BASE_SHA: '',
+        DEFAULT_BRANCH: 'main',
+        BRANCH_NAME: 'feature',
+      })
+      assert.equal(result.status, 0, result.stderr)
+      assert.match(result.stdout, /OK - 0 commit\(s\)/)
+    } finally {
+      await rm(repository, { recursive: true, force: true })
+    }
+  })
+
   it('formats repeated failure records without stray whitespace lines', async () => {
     const repository = await mkdtemp(join(tmpdir(), 'dsh-commit-messages-'))
     const git = (args: string[]) => {
