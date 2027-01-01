@@ -48,6 +48,11 @@ export interface Config {
     enabledSkills?: readonly string[];
     /** Kebab-case skill names to exclude; a name on both lists is disabled. */
     disabledSkills?: readonly string[];
+    /**
+     * Provider label shown in the catalog. Defaults to `dsh-superpowers`; set it
+     * when two rows with different roots must be distinguishable.
+     */
+    providerName?: string;
 }
 /** A compile-time-free Standard Schema result, the shape DSH validates rows with. */
 interface ConfigIssue {
