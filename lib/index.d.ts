@@ -15,7 +15,7 @@ import { PACKAGED_SKILL_RANK, type PluginContext } from './types.ts';
 /** The plugin row id and the provider name it registers. */
 export declare const name = "dsh-superpowers";
 /** The registry services this plugin consumes. */
-export declare const inject: readonly ["skills"];
+export declare const inject: readonly ['skills'];
 /** Grace period before a missing optional prompt service is reported. */
 export declare const PROMPT_READINESS_TIMEOUT_MS = 50;
 /**
