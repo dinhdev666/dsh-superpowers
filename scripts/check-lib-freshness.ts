@@ -15,10 +15,11 @@
  * @module scripts/check-lib-freshness
  */
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { packageRoot, toPosix } from './lib/skill-tree.ts'
@@ -99,6 +100,23 @@ export interface FreshnessReport {
   readonly compilerOutput: string
 }
 
+
+/**
+ * Locate the installed TypeScript compiler binary through its package manifest.
+ * TypeScript 5 exposes `lib/tsc.js`; TypeScript 7 exports only the bin entry.
+ */
+export function resolveTypeScriptCompiler(): string {
+  const require = createRequire(import.meta.url)
+  const manifestPath = require.resolve('typescript/package.json')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+    readonly bin?: string | Readonly<Record<string, string>>
+  }
+  const bin = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.tsc
+  if (typeof bin !== 'string' || bin.length === 0) {
+    throw new Error('cannot locate the TypeScript compiler binary')
+  }
+  return resolve(dirname(manifestPath), bin)
+}
 /**
  * Compile `src/` into a temporary directory and compare it with `lib/`.
  * @param root - repository root that holds `tsconfig.json` and `lib/`.
@@ -106,7 +124,7 @@ export interface FreshnessReport {
  * @throws when the TypeScript build fails.
  */
 export async function checkLibFreshness(root: string): Promise<FreshnessReport> {
-  const compiler = createRequire(import.meta.url).resolve('typescript/lib/tsc.js')
+  const compiler = resolveTypeScriptCompiler()
   const outputDir = await mkdtemp(join(tmpdir(), 'dsh-lib-freshness-'))
   try {
     const result = spawnSync(
