@@ -23,7 +23,7 @@
  */
 export declare const PACKAGED_SKILL_RANK = 550;
 /** Prompt-visible source bucket these skills advertise. */
-export declare const SKILL_SOURCE: "custom";
+export declare const SKILL_SOURCE: 'custom';
 /** Whether a model and a human may both invoke the skill. */
 export interface SkillInvocationPolicy {
     readonly modelInvocable: boolean;
