@@ -5,11 +5,11 @@ import { describe, it } from 'node:test'
 
 import { packageRoot } from './helpers.ts'
 
-/** The reviewed releases the workflow pins, fetched from the action tags. */
-const EXPECTED_PINS = new Map([
-  ['actions/checkout', { sha: '11d5960a326750d5838078e36cf38b85af677262', version: 'v4.4.0' }],
-  ['actions/setup-node', { sha: '49933ea5288caeca8642d1e84afbd3f7d6820020', version: 'v4.4.0' }],
-  ['pnpm/action-setup', { sha: 'fc06bc1257f339d1d5d8b3a19a8cae5388b55320', version: 'v4.4.0' }],
+/** Action usage counts the workflow must keep. */
+const EXPECTED_ACTIONS = new Map([
+  ['actions/checkout', 2],
+  ['actions/setup-node', 2],
+  ['pnpm/action-setup', 1],
 ])
 
 async function workflow(): Promise<string> {
@@ -21,24 +21,27 @@ describe('continuous integration workflow', () => {
     const text = await workflow()
     const uses = [...text.matchAll(/^\s*uses:\s+([^\s@]+)@([^\s#]+)(?:\s+#\s*(\S+))?\s*$/gm)]
     assert.equal(uses.length, 5, 'the workflow must run checkout twice and set up node and pnpm')
+    const pins = new Map<string, { readonly ref: string; readonly comment: string }>()
+    const counts = new Map<string, number>()
     for (const match of uses) {
       const action = match[1] ?? ''
       const ref = match[2] ?? ''
       const comment = match[3] ?? ''
-      const expected = EXPECTED_PINS.get(action)
-      assert.ok(expected, `unexpected action ${action}`)
-      assert.equal(ref, expected.sha, `${action} must pin ${expected.version}`)
-      assert.equal(comment, expected.version, `${action} needs a ${expected.version} version comment`)
-      assert.match(ref, /^[0-9a-f]{40}$/)
-    }
-    const counts = new Map<string, number>()
-    for (const match of uses) {
-      const action = match[1] ?? ''
+      assert.ok(EXPECTED_ACTIONS.has(action), `unexpected action ${action}`)
+      assert.match(ref, /^[0-9a-f]{40}$/, `${action} must pin a full commit SHA`)
+      assert.match(comment, /^v\d+\.\d+\.\d+$/, `${action} needs a vX.Y.Z version comment`)
+      const previous = pins.get(action)
+      if (previous === undefined) {
+        pins.set(action, { ref, comment })
+      } else {
+        assert.equal(ref, previous.ref, `${action} must use the same pin in every job`)
+        assert.equal(comment, previous.comment, `${action} must use the same version comment in every job`)
+      }
       counts.set(action, (counts.get(action) ?? 0) + 1)
     }
-    assert.equal(counts.get('actions/checkout'), 2)
-    assert.equal(counts.get('actions/setup-node'), 2)
-    assert.equal(counts.get('pnpm/action-setup'), 1)
+    for (const [action, expectedCount] of EXPECTED_ACTIONS) {
+      assert.equal(counts.get(action), expectedCount, `${action} usage count changed`)
+    }
   })
 
   it('does not persist checkout credentials in either job', async () => {

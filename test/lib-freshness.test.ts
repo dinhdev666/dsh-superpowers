@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
@@ -10,6 +9,7 @@ import {
   checkLibFreshness,
   compareTrees,
   describeComparison,
+  resolveTypeScriptCompiler,
 } from '../scripts/check-lib-freshness.ts'
 
 import { packageRoot } from './helpers.ts'
@@ -23,7 +23,7 @@ async function writeFiles(root: string, files: Record<string, string>): Promise<
 }
 
 function compile(root: string) {
-  const compiler = createRequire(import.meta.url).resolve('typescript/lib/tsc.js')
+  const compiler = resolveTypeScriptCompiler()
   return spawnSync(process.execPath, [compiler, '-p', join(root, 'tsconfig.json')], {
     cwd: root,
     encoding: 'utf8',
