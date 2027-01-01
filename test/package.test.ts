@@ -219,7 +219,7 @@ describe('package manifest', () => {
     assert.equal(pkg.main, 'lib/index.js')
     assert.equal(pkg.types, 'lib/index.d.ts')
     assert.equal(pkg.dsh?.bundle?.patch, './cordis.patch.yml')
-    assert.equal(pkg.engines?.dsh, '^0.4.0-alpha.1')
+    assert.equal(pkg.engines?.dsh, '^0.4.0-alpha.1 || ^0.4.1-alpha.1')
   })
 
   it('ships the complete files list and every positive entry exists', async () => {

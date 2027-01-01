@@ -13,11 +13,19 @@ BEFORE acting:
   same `<skill_content>` framing the catalog advertises.
 - The catalog shows each skill's `name` and `description` (capped at 500
   characters by default). `whenToUse` is carried by the registry but is not
-  rendered in the model catalog. Superpowers skills use bare names
-  (`brainstorming`, `writing-plans`, `systematic-debugging`, ...).
+  rendered in the model catalog. The catalog's skills use bare names
+  (`brainstorming`, `writing-plans`, `grilling`, `tdd`, ...).
 - A user can invoke any user-invocable skill by putting `/name` in a direct
   message, for example `/brainstorming`. The harness injects the same
   `<skill_content>` block; do not load that skill again.
+- A skill with `disable-model-invocation: true` is **user-invoked**: it is
+  reachable only when the human types `/name`, and the model must not call the
+  `skill` tool for it. A user-invoked skill may load model-invoked skills, but
+  it must never try to invoke another user-invoked skill; tell the human to
+  type that skill's `/name` instead.
+- Model-invoked skills can be called by bare name: `skill(name: "grilling")`,
+  `skill(name: "tdd")`, one skill per call. When a step needs two skills, make
+  two calls.
 
 ## The session bootstrap (you are in it)
 
@@ -109,7 +117,7 @@ Follow the skills' own dispatch form instead of named agent types (`Task
 (superpowers:code-reviewer)`): use `subagent` with the filled prompt template
 the skill names (`code-reviewer.md`, `implementer-prompt.md`, ...).
 
-## DSH-specific tools superpowers should know about
+## DSH-specific tools these skills should know about
 
 - `goal` tools (`create_goal`, `get_goal`, `update_goal`): persisted
   same-session completion objectives with automatic continuation rounds.
@@ -123,6 +131,33 @@ the skill names (`code-reviewer.md`, `implementer-prompt.md`, ...).
   tracking alongside the skill's own plan ledger.
 - `enter_worktree` / `exit_worktree`: host-managed worktree entry and exit when
   the profile exposes them. Exit does not delete the worktree.
+
+## Portable skill conventions on DSH
+
+The catalog also ships DSH adaptations of Matt Pocock's engineering and
+productivity skills. They use the same vocabulary and the same DSH tools:
+
+- **Fresh context means `subagent`.** When a skill says "fresh context window"
+  or "sub-agent", call `subagent`, not `subagent_fork`. Put the complete brief
+  and any skill/resource paths in the child's prompt: a fresh child starts in
+  the caller's workspace but inherits none of this conversation or this skill's
+  base directory. Subagent calls return a name immediately and run
+  asynchronously; collect completion notices or use `wait_agent` only when
+  blocked.
+- **Research workers do not recurse.** When dispatching a `research` ticket or
+  running `research`, give the worker the research brief directly instead of
+  telling it to load `research` and spawn another agent.
+- **Grilling stays plain text.** `grilling`, `grill-me`, `grill-with-docs` and
+  the grilling rounds inside other skills ask open questions in ordinary chat
+  messages, one frontier at a time, with a recommended answer. Do not route
+  them through `ask_user_question`; that tool is for concrete choices or
+  confirmations where the options are already known.
+- **User-invoked workflow skills stay human-triggered.** Skills such as
+  `ask-matt`, `implement`, `to-spec`, `to-tickets`, `triage`, `wayfinder` and
+  `setup-matt-pocock-skills` declare `disable-model-invocation: true`. The model
+  can load the model-invoked skills they name (for example `tdd`,
+  `code-review`, `grilling`, `domain-modeling`), but the flow itself starts when
+  the human types `/name`.
 
 ## Bundled scripts: invoke them through their interpreter
 
@@ -138,6 +173,8 @@ as "Base directory for this skill") and invoke them through an interpreter:
 - `executing-plans/scripts/task-start`, `task-done`
 - `writing-skills/render-graphs.js`
 - `systematic-debugging/find-polluter.sh`
+- `diagnosing-bugs/scripts/hitl-loop.template.sh` (copy and edit before running)
+- `wizard/template.sh` (copy and edit before running)
 
 Never invoke a helper as a bare path. Package extractors and Windows do not
 preserve Unix executable bits, so `scripts/task-brief` can fail with

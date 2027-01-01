@@ -16,7 +16,7 @@ Jesse Vincent and contributors).
 
 The synced release is recorded in `package.json` as `dsh.superpowersUpstream`,
 currently **v7.1.0**. Its post-release `dev` snapshot is recorded as
-`dsh.superpowersUpstreamCommit`, currently **2c6a1a3fc30fcd459eb1f860a579b0fce46f2889**.
+`dsh.superpowersUpstreamCommit`, currently **42a6c37ec9ed9cc05fb68186188886d5de3a0421**.
 The generated manifest records the same release and commit for the tree it
 pins.
 
@@ -25,6 +25,15 @@ override replaces a file (see [Overrides](#overrides)) or the sync script
 applies a rewrite from `scripts/lib/upstream-transforms.ts`. Everything else in
 this package is this project's own work.
 
+
+The 27 promoted engineering and productivity skills from
+[mattpocock/skills](https://github.com/mattpocock/skills) (MIT, copyright Matt
+Pocock) are adapted for DSH and replayed from `port/overrides/<skill>/`. Their
+source is recorded in `package.json` as `dsh.mattPocockSkillsUpstream`
+(`1.3.2`) and `dsh.mattPocockSkillsUpstreamCommit`
+(`558baad362af1352fb24c7998d758ba15ed8d581`). The port keeps the upstream
+promoted set and drops Codex-only `agents/openai.yaml` picker metadata; DSH
+reads invocation policy and metadata from frontmatter.
 ## Layout
 
 ```
@@ -44,7 +53,8 @@ rather than followed or copied.
 - An override directory whose name upstream does not ship is a **first-party
   skill** of this package. It is copied in whole, and `--check` expects it in
   the tree. That is how a skill this project owns reaches the catalog without
-  being hand-edited into generated output.
+  being hand-edited into generated output. Today that includes the 27 adapted
+  Matt Pocock skills and any skill this project adds later.
 - The other kind of override adapts upstream text to DSH:
   `port/overrides/using-superpowers/references/dsh-tools.md`, which:
   - maps upstream's tool names to DSH's (`pwsh`, `subagent`, `subagent_fork`,
@@ -53,6 +63,9 @@ rather than followed or copied.
     `superpowers:bootstrap` system-prompt section);
   - warns that a `bash` on `PATH` on Windows may be the WSL stub rather than
     Git Bash.
+  - documents DSH's user-invoked skill policy, fresh `subagent` dispatch for
+    ported skills, plain-text grilling questions, and the ported helper
+    scripts.
 
   It is the editable source of that mapping: change it here, then re-run the
   sync.
@@ -85,8 +98,8 @@ the next sync overwrites those files. Regeneration is owned by
 
 The manifest is schema version 1. It records the upstream release and commit
 and a lower-case SHA-256 digest of every generated file plus the override
-copies; the current snapshot pins 75 generated files and the single
-`dsh-tools.md` override. `--out <dir>` without an explicit `--manifest` leaves
+copies; the current snapshot pins 126 generated files and 52 override files
+(27 first-party skills plus `dsh-tools.md`). `--out <dir>` without an explicit `--manifest` leaves
 the committed tree and manifest untouched. `--dry-run` reports the projected
 added, changed, and removed files without writing either the destination or the
 manifest.
@@ -115,15 +128,16 @@ The tree at the time of writing:
 
 | Metric | Value |
 | --- | --- |
-| Skill directories | 15 upstream, 0 first-party |
-| Files | 75 |
-| Total bytes | 476,140 |
-| Synced upstream | v7.1.0 + `dev` 2c6a1a3 |
+| Skill directories | 15 upstream, 27 first-party |
+| Files | 126 |
+| Total bytes | 699,298 |
+| Synced upstream | v7.1.0 + `dev` 42a6c37 |
 | Adaptations | 68 of 68 (62 rewritten from upstream text, 6 upstream had already adopted) |
 
-The first-party count grows as this project's own skills land: each one adds a
-directory, its files, and its bytes to this table. Every number here is
-re-measured rather than assumed.
+The first-party count grows as this project's own skills land: the 27 adapted
+Matt Pocock skills account for the current first-party entries, and each future
+skill adds a directory, its files, and its bytes to this table. Every number
+here is re-measured rather than assumed.
 
 The adaptations cover the upstream text that names another harness, another
 harness's home directory or skills directory, or a bare helper path, plus

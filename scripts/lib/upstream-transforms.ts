@@ -86,7 +86,11 @@ export const TRANSFORMS: Transform[] = [
       '  through the session bootstrap system-prompt section; do not call',
       '  `skill` for it again. A dispatched subagent does not receive the',
       '  bootstrap and follows the `<SUBAGENT-STOP>` block when it loads the skill',
-      '  explicitly.'
+      '  explicitly.',
+      '- A skill with `disable-model-invocation: true` is user-invoked: the human',
+      '  reaches it with `/name`, and the model must not call the `skill` tool for',
+      '  it. Model-invoked skills can be loaded with `skill(name: "<name>")`, one',
+      '  skill per call. A skill never invokes another user-invoked skill.'
     ].join('\n')
   },
   // NOTE: upstream rewrote brainstorming and now names its companion as a bare
