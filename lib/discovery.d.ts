@@ -14,6 +14,8 @@ import { type HostLogger, type SkillCandidate, type SkillProviderObservation, ty
 export declare const DISCOVERY_CONCURRENCY = 8;
 /** How long a repeated diagnostic stays suppressed. */
 export declare const WARNING_COOLDOWN_MS = 60000;
+/** Maximum number of distinct diagnostic keys retained for cooldown tracking. */
+export declare const WARNING_ENTRY_LIMIT = 256;
 /** The entry form a record was discovered from. */
 export type SkillLayout = 'directory' | 'file';
 /** A validated skill's frontmatter and its on-disk coordinates. */
@@ -64,7 +66,8 @@ export interface SkillCacheEntry {
 export declare function skillFileIdentity(stats: SkillFileIdentityStats): string;
 /**
  * Cache of validated skill records keyed by document path and file identity.
- * Invalid, missing, and unreadable files are never stored.
+ * Invalid, missing, and unreadable files are never stored. A metadata-only
+ * refresh of an unchanged file keeps the cached body for later `get()` calls.
  */
 export declare class SkillCache {
     private readonly entries;
@@ -74,13 +77,17 @@ export declare class SkillCache {
 }
 /**
  * Suppress repeating diagnostics for the same path and reason, then allow the
- * message again after the cooldown. Distinct failures keep separate keys.
+ * message again after the cooldown. Distinct failures keep separate keys, and
+ * the retained key count is capped so long-running providers stay bounded.
  */
 export declare class WarningLimiter {
     private readonly cooldownMs;
     private readonly now;
     private readonly lastWarned;
     constructor(cooldownMs?: number, now?: () => number);
+    /** Number of diagnostic keys currently tracked. */
+    get size(): number;
+    private prune;
     warn(logger: HostLogger | undefined, key: string, message: string): void;
 }
 /** Include a filesystem error's code and message in a diagnostic. */
