@@ -126,6 +126,20 @@ describe('check-lib-freshness', () => {
       assert.match(failing.stderr, /stale in lib\/: index\.js/)
       assert.match(failing.stderr, /pnpm run build/)
 
+      const failingJson = spawnSync(process.execPath, [script, '--root', root, '--json'], {
+        cwd: packageRoot,
+        encoding: 'utf8',
+      })
+      assert.equal(failingJson.status, 1, failingJson.stderr)
+      const staleReport = JSON.parse(failingJson.stdout)
+      assert.equal(staleReport.ok, false)
+      assert.equal(staleReport.root, root)
+      assert.deepEqual(staleReport.missing, [])
+      assert.ok(staleReport.changed.includes('index.js'))
+      assert.ok(staleReport.changed.includes('index.d.ts'))
+      assert.deepEqual(staleReport.extra, [])
+      assert.equal(typeof staleReport.compilerOutput, 'string')
+
       const rebuilt = compile(root)
       assert.equal(rebuilt.status, 0, rebuilt.stderr)
       const passing = spawnSync(process.execPath, [script, '--root', root], {
@@ -134,6 +148,40 @@ describe('check-lib-freshness', () => {
       })
       assert.equal(passing.status, 0, passing.stderr)
       assert.match(passing.stdout, /OK - lib\/ matches a fresh build of src\//)
+
+      const passingJson = spawnSync(process.execPath, [script, '--root', root, '--json'], {
+        cwd: packageRoot,
+        encoding: 'utf8',
+      })
+      assert.equal(passingJson.status, 0, passingJson.stderr)
+      const freshReport = JSON.parse(passingJson.stdout)
+      assert.equal(freshReport.ok, true)
+      assert.equal(freshReport.root, root)
+      assert.deepEqual(freshReport.missing, [])
+      assert.deepEqual(freshReport.changed, [])
+      assert.deepEqual(freshReport.extra, [])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('reports JSON build errors with exit code 2', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-lib-freshness-error-'))
+    try {
+      const script = join(packageRoot, 'scripts', 'check-lib-freshness.ts')
+      const result = spawnSync(process.execPath, [script, '--root', root, '--json'], {
+        cwd: packageRoot,
+        encoding: 'utf8',
+      })
+      assert.equal(result.status, 2, result.stderr)
+      const report = JSON.parse(result.stdout)
+      assert.equal(report.ok, false)
+      assert.equal(report.root, root)
+      assert.deepEqual(report.missing, [])
+      assert.deepEqual(report.changed, [])
+      assert.deepEqual(report.extra, [])
+      assert.equal(typeof report.error, 'string')
+      assert.ok(report.error.length > 0)
     } finally {
       await rm(root, { recursive: true, force: true })
     }
